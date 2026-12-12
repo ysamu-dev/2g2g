@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ysamu-dev/2g2g",
+  "title": "Configuration Pipeline 2g2g",
+  "description": "Schéma de validation pour les fichiers de configuration YAML de 2g2g (Go2Get + Get2Go).",
+  "type": "object",
+  "required": ["from", "to"],
+  "additionalProperties": false,
+  "properties": {
+    "on_error": {
+      "type": "string",
+      "enum": ["strict", "tolerant"],
+      "default": "strict",
+      "description": "Comportement en cas d'erreur : 'strict' arrête tout, 'tolerant' ignore l'élément défectueux."
+    },
+    "dead_letter_file": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Chemin du fichier .jsonl où enregistrer les éléments rejetés (mode tolerant)."
+    },
+    "from": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Liste de fichiers sources ou de patterns glob (ex: 'data/*.json')."
+    },
+    "to": {
+      "type": "object",
+      "required": ["file"],
+      "additionalProperties": false,
+      "properties": {
+        "file": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Chemin du fichier de destination."
+        },
+        "template": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Chemin optionnel vers un template Go (text/template + Sprig) pour formater la sortie."
+        },
+        "aggregate": {
+          "type": "string",
+          "default": "append",
+          "description": "Stratégie d'agrégation ('append', 'merge', 'upsert' ou chemin vers un plugin .wasm).",
+          "anyOf": [
+            { "enum": ["append", "merge", "upsert"] },
+            { "pattern": "\\.wasm$" }
+          ]
+        },
+        "pipeline": {
+          "type": "array",
+          "description": "Liste ordonnée d'actions natives ou de plugins Wasm à appliquer sur les données agrégées.",
+          "items": {
+            "$ref": "#/$defs/step"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "step": {
+      "type": "object",
+      "required": ["action"],
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Nom d'une action native (ex: 'sort', 'dedup') ou chemin vers un fichier .wasm."
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "Paramètres libres transmis à l'action ou au plugin Wasm."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "action": { "const": "sort" } }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "required": ["field"],
+                "properties": {
+                  "field": { "type": "string", "minLength": 1 },
+                  "order": { "type": "string", "enum": ["asc", "desc"], "default": "asc" }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}
