@@ -1,0 +1,8 @@
+- id: 3
+  name: Bob
+  role: editor
+  score: 96
+- id: 4
+  name: Diana
+  role: user
+  score: 71

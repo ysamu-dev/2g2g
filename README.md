@@ -91,3 +91,10 @@ to:
 * [ ] **Étape 1 (MVP) :** CLI Cobra (`run`, `validate`), formats JSON & YAML, action native `sort`, `MemoryStore` (moniteur RAM 5×) et exécution d'un premier plugin Wasm via Extism.
 * [ ] **Étape 2 (Formats & Rendu) :** Ajout des formats CSV, JSONL, MessagePack, du moteur de templates (`text/template` + Sprig) et du `TempFileStore` (passerelle MessagePack ↔ JSONL + `2g2g inspect`).
 * [ ] **Étape 3 (Pipeline & DX) :** Enrichissement des actions natives (`merge`, `upsert`, `dedup`, `filter`), validation JSON Schema complète et publication de `2g2g-plugin-template`.
+
+---
+
+## 📄 Licence
+
+Distribué sous licence **MIT** — libre d'utilisation, d'audit et d'amélioration.
+Créé par [@ysamu-dev](https://github.com).

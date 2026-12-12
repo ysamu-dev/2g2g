@@ -1,0 +1,126 @@
+package config
+
+import (
+	"bytes"
+	_ "embed"
+	"fmt"
+	"os"
+	"strings"
+
+	"github.com/santhosh-tekuri/jsonschema/v6"
+
+	"gopkg.in/yaml.v3"
+)
+
+//go:embed schema.json
+var schemaBytes []byte
+
+type Config struct {
+	OnError        string   `yaml:"on_error"`         // "strict" (défaut) ou "tolerant"
+	DeadLetterFile string   `yaml:"dead_letter_file"` // Optionnel (mode tolerant)
+	From           []string `yaml:"from"`
+	To             ToConfig `yaml:"to"`
+}
+
+type ToConfig struct {
+	File      string       `yaml:"file"`
+	Template  string       `yaml:"template"`  // Optionnel (rendu Go text/template)
+	Aggregate string       `yaml:"aggregate"` // "append" (défaut), "merge", "upsert" ou plugin .wasm
+	Pipeline  []StepConfig `yaml:"pipeline"`
+}
+
+type StepConfig struct {
+	Action string         `yaml:"action"` // ex: "sort" ou "./plugins/custom.wasm"
+	Params map[string]any `yaml:"params"` // paramètres libres transmis à l'action
+}
+
+// Load lit le fichier YAML, injecte les variables d'environnement, valide le schéma et applique les défauts.
+func Load(path string) (*Config, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("lecture impossible (%s): %w", path, err)
+	}
+
+	// 1. Expansion des variables d'environnement (${VAR})
+	expanded := []byte(os.ExpandEnv(string(raw)))
+
+	// 2. Validation syntaxique et structurelle via le JSON Schema embarqué
+	if err := ValidateSchema(expanded); err != nil {
+		return nil, err
+	}
+
+	// 3. Décodage vers la structure Config
+	var cfg Config
+	if err := yaml.Unmarshal(expanded, &cfg); err != nil {
+		return nil, fmt.Errorf("décodage YAML impossible: %w", err)
+	}
+
+	// 4. Application des valeurs par défaut
+	if cfg.OnError == "" {
+		cfg.OnError = "strict"
+	}
+	if cfg.To.Aggregate == "" {
+		cfg.To.Aggregate = "append"
+	}
+
+	// 5. Validation sémantique (existence des plugins Wasm et du template)
+	if err := validateSemantics(&cfg); err != nil {
+		return nil, err
+	}
+
+	return &cfg, nil
+}
+
+// ValidateSchema valide le contenu YAML brut par rapport à schema.json.
+func ValidateSchema(rawYAML []byte) error {
+	var doc any
+	if err := yaml.Unmarshal(rawYAML, &doc); err != nil {
+		return fmt.Errorf("syntaxe YAML invalide : %w", err)
+	}
+
+	schemaDoc, err := jsonschema.UnmarshalJSON(bytes.NewReader(schemaBytes))
+	if err != nil {
+		return fmt.Errorf("erreur interne de lecture du schéma : %w", err)
+	}
+
+	c := jsonschema.NewCompiler()
+	if err := c.AddResource("pipeline.schema.json", schemaDoc); err != nil {
+		return fmt.Errorf("erreur ajout ressource schéma : %w", err)
+	}
+
+	sch, err := c.Compile("pipeline.schema.json")
+	if err != nil {
+		return fmt.Errorf("erreur compilation schéma : %w", err)
+	}
+
+	if err := sch.Validate(doc); err != nil {
+		return fmt.Errorf("validation du schéma échouée :\n%w", err)
+	}
+
+	return nil
+}
+
+// validateSemantics vérifie que les fichiers externes référencés (plugins .wasm, template) existent bien.
+func validateSemantics(cfg *Config) error {
+	if cfg.To.Template != "" {
+		if _, err := os.Stat(cfg.To.Template); err != nil {
+			return fmt.Errorf("fichier template introuvable (%s): %w", cfg.To.Template, err)
+		}
+	}
+
+	if strings.HasSuffix(cfg.To.Aggregate, ".wasm") {
+		if _, err := os.Stat(cfg.To.Aggregate); err != nil {
+			return fmt.Errorf("plugin d'agrégation introuvable (%s): %w", cfg.To.Aggregate, err)
+		}
+	}
+
+	for _, step := range cfg.To.Pipeline {
+		if strings.HasSuffix(step.Action, ".wasm") {
+			if _, err := os.Stat(step.Action); err != nil {
+				return fmt.Errorf("plugin Wasm introuvable (%s): %w", step.Action, err)
+			}
+		}
+	}
+
+	return nil
+}
