@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
-    branches: [main]
+    branches: [main, dev]
 
 jobs:
   test:
@@ -26,8 +26,7 @@ jobs:
           cache: true
 
       - name: Install Task
-        run: |
-          go install github.com/go-task/task/v3/cmd/task@latest
+        run: go install github.com/go-task/task/v3/cmd/task@latest
 
 #      - name: Setup Task
 #        uses: arduino/setup-task@v2
