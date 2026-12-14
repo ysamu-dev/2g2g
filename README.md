@@ -33,20 +33,39 @@ Les pipelines de données modernes imposent souvent de choisir entre des scripts
 
 ---
 
-## 📦 Installation
+### 📦 Installation
 
-### Depuis les binaires précompilés (GitHub Releases)
-Téléchargez l'archive correspondant à votre système (**Linux, macOS, Windows** — `amd64` / `arm64`) depuis la page des *Releases* et placez le binaire `2g2g` dans votre `PATH`.
+### 1. Depuis les binaires précompilés (Recommandé)
+Téléchargez le binaire correspondant à votre système d'exploitation et architecture depuis la page **Releases** du dépôt :
 
-### Via Go (`go install`)
+| Système d'exploitation | Architecture | Nom du binaire |
+| :--- | :--- | :--- |
+| **Linux** | x86_64 (`amd64`) | `2g2g-linux-amd64` |
+| **Linux** | ARM64 (`arm64`) | `2g2g-linux-arm64` |
+| **macOS** | Apple Silicon (`arm64`) | `2g2g-darwin-arm64` |
+| **macOS** | Intel (`amd64`) | `2g2g-darwin-amd64` |
+| **Windows** | x64 (`amd64`) | `2g2g-windows-amd64.exe` |
+| **Windows** | ARM64 (`arm64`) | `2g2g-windows-arm64.exe` |
+
+Renommez le fichier en `2g2g` (ou `2g2g.exe` sous Windows), rendez-le exécutable sous Linux/macOS (`chmod +x 2g2g`), puis placez-le dans un dossier de votre `PATH`.
+
+### 2. Via Go (`go install`)
+Si vous disposez d'un environnement Go installé :
 ```bash
 go install https://github.com
 ```
 
-### Compilation depuis les sources
+### 3. Compilation depuis les sources
+Vous pouvez compiler le projet avec **[Task (go-task)](https://taskfile.dev)** ou directement avec la chaîne Go standard :
+
 ```bash
-git clone https://github.com
+git clone https://github.com/ysamu-dev/2g2g.git
 cd 2g2g
+
+# Avec Task (génère dist/2g2g avec la version injectée)
+task build
+
+# Ou directement avec Go
 go build -o 2g2g .
 ```
 
