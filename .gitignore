@@ -9,6 +9,7 @@
 *.so
 *.dylib
 /bin/
+/dist/
 
 # Fichiers de test et de couverture
 *.test
