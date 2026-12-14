@@ -14,7 +14,8 @@
 *.test
 *.out
 coverage.txt
-/examples/output/
+/examples/*/output/
+/examples/plugins/*.wasm
 
 # Variables d'environnement et secrets
 .env

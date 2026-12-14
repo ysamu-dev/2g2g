@@ -1,96 +1,197 @@
-# 2g2g (`2 * g2g` = Go2Get + Get2Go)
+# 🚀 2g2g (`2 * g2g` = **Go2Get + Get2Go**)
 
-**2g2g** est un micro-ETL CLI développé en Go permettant d'aller chercher des données (**Go2Get**), de les agréger, de les transformer et de les restituer (**Get2Go**) via une configuration déclarative en YAML, extensible grâce à des plugins WebAssembly (Wasm).
+**2g2g** est un **micro-ETL CLI déclaratif et embarquable**, écrit en **Go**. Il permet d'aller chercher des données (*Go2Get*), de les agréger, filtrer et transformer via un pipeline YAML ou des plugins WebAssembly, puis de les restituer (*Get2Go*) dans le format ou le template de votre choix.
 
----
-
-## 🎯 Positionnement & Concepts Clés
-
-Conçu comme un **micro-ETL orienté fichiers** (exécution *one-shot* en CLI ou CI/CD), `2g2g` privilégie la simplicité, la portabilité (binaire Go unique sans dépendance CGO) et l'extensibilité :
-
-* **Modes de traitement 1-1 et N-1 :** Convertit un fichier unique ou agrège plusieurs sources (listes explicites et patterns *glob*) vers une destination unique.
-* **Configuration déclarative & dynamique :** Piloté par un fichier YAML validé par schéma, supportant l'injection de variables d'environnement (`${VAR}`).
-* **Formats natifs & Templates :** Support natif des formats structurés (JSON, YAML, CSV, **JSONL**, **MessagePack**) ou génération de fichiers sur-mesure (Markdown, HTML, SQL, configs) via un moteur de templates (`text/template` + fonctions *Sprig*).
-* **Extensibilité via WebAssembly :** Ajout de parsers, d'agrégateurs, d'actions de pipeline ou de serializers personnalisés via des plugins `.wasm` isolés.
-* **Expérience Développeur (DX) :** Dépôt GitHub modèle (`2g2g-plugin-template`) prêt à cloner incluant un SDK qui abstrait la gestion mémoire Wasm.
+Conçu comme un binaire unique multiplateforme sans dépendance externe (zéro CGO), **2g2g** offre une courbe d'adoption progressive adaptée aussi bien aux **profils Data/Ops ("Excel")** qu'aux **développeurs**.
 
 ---
 
-## ✨ Fonctionnalités Principales
+## 📋 Table des matières
 
-* **Interface CLI moderne (Cobra) :** Sous-commandes dédiées (`run`, `validate`, `inspect`), aide intégrée (`--help`) et auto-complétion shell (`2g2g completion`).
-* **Validation de configuration (`validate`) :** Vérification syntaxique (via JSON Schema embarqué) et sémantique (existence des plugins et chemins) avant toute exécution.
-* **Simulation sécurisée (`--dry-run`) :** Exécute l'intégralité du flux (*Extract → Aggregate → Transform*) et affiche un aperçu dans le terminal sans écrire sur le disque.
-* **Inspection & Débogage (`inspect`) :** Conversion streaming **MessagePack → JSONL** permettant d'inspecter facilement les fichiers temporaires intermédiaires (`--keep-temp`) ou les archives `.msgpack`.
-* **Gestion des erreurs (`strict` vs `tolerant`) :**
-  * `strict` *(défaut)* : Arrêt immédiat et nettoyage à la moindre erreur.
-  * `tolerant` : Poursuite du traitement en ignorant les éléments invalides, avec export optionnel des rejets en **JSONL** dans un fichier *Dead Letter Queue* (`dead_letter_file`).
-* **Gestion mémoire adaptative :** Surveillance dynamique de la RAM disponible (avec facteur de sécurité **5×**) et bascule automatique vers des fichiers temporaires binaires (**MessagePack**) sur disque au-delà du seuil défini.
+* [Pourquoi 2g2g ?](#-pourquoi-2g2g-)
+* [Installation](#-installation)
+* [Démarrage rapide](#-démarrage-rapide)
+* [Référence de configuration (`pipeline.yaml`)](#-référence-de-configuration-pipelineyaml)
+* [Utilisation CLI](#-utilisation-cli)
+* [Extensibilité WebAssembly (Plugins)](#-extensibilité-webassembly-plugins)
+* [Gestion mémoire et performance](#-gestion-mémoire-et-performance)
+* [Feuille de route](#-feuille-de-route)
+* [Architecture & Contribution](#-architecture--contribution)
 
 ---
 
-## 📝 Exemple de Configuration YAML
+## 🎯 Pourquoi 2g2g ?
 
+Les pipelines de données modernes imposent souvent de choisir entre des scripts ad-hoc fragiles (Python/Bash) et des plateformes ETL lourdes à déployer. **2g2g** comble ce vide avec une approche en **3 niveaux** :
+
+1. **Profils "Excel" & Ops (YAML + formules `expr`) :**
+   Aucun compilateur ni environnement à installer. Fusionnez de multiples fichiers et appliquez des règles familières de type tableur (`score >= 80 && role == "admin"`, `price * 1.2`, `upper(name)`) directement dans votre fichier YAML.
+2. **Intégrateurs & DevOps (Templates Go + Sprig) :**
+   Transformez vos données agrégées en rapports Markdown, scripts SQL, fichiers HTML ou manifestes de configuration grâce au moteur de templates intégré.
+3. **Développeurs (Plugins WebAssembly via Extism) :**
+   Ajoutez vos propres formats de fichiers ou algorithmes métier complexes en compilant un module `.wasm` depuis votre langage favori (**Go/TinyGo, Rust, JavaScript/TypeScript, Python, C, Zig...**).
+
+---
+
+## 📦 Installation
+
+### Depuis les binaires précompilés (GitHub Releases)
+Téléchargez l'archive correspondant à votre système (**Linux, macOS, Windows** — `amd64` / `arm64`) depuis la page des *Releases* et placez le binaire `2g2g` dans votre `PATH`.
+
+### Via Go (`go install`)
+```bash
+go install https://github.com
+```
+
+### Compilation depuis les sources
+```bash
+git clone https://github.com
+cd 2g2g
+go build -o 2g2g .
+```
+
+---
+
+## 🚀 Démarrage rapide
+
+### 1. Préparez vos sources et votre `pipeline.yaml`
 ```yaml
-on_error: "tolerant"                     # "strict" (défaut) ou "tolerant"
-dead_letter_file: "output/errors.jsonl"  # Optionnel (exporté en JSONL lisible en mode tolerant)
+# yaml-language-server: \$schema=./internal/config/schema.json
+on_error: "strict"
 
 from:
-  - "data/users_*.json"
-  - "data/extra_users.csv"
-  - "archives/backup.msgpack"
+  - "examples/users_*.json"
+  - "examples/users_*.yaml"
 
 to:
-  file: "output/report_${ENV}.md"
-  template: "templates/report.md.tmpl"   # Optionnel (si absent, sérialise selon l'extension de `file`)
-  aggregate: "append"                    # "append" (défaut), "merge", "upsert", ou chemin vers un plugin .wasm
-  pipeline:                              # Optionnel (0 à N actions exécutées sur les données agrégées)
-    - action: dedup
-      params:
-        by: "email"
+  file: "examples/output/merged_users.json"
+  aggregate: "append"
+  pipeline:
     - action: sort
       params:
-        field: "created_at"
-        order: "desc"
-    - action: "./plugins/anonymize_ip.wasm"
+        field: "name"
+        order: "asc"
+    - action: "./examples/plugins/mask.wasm"
       params:
-        fields: ["ip_address"]
+        fields: ["email", "role"]
+        replacement: "[CONFIDENTIAL]"
 ```
+
+### 2. Validez et exécutez
+```bash
+# Vérifie la syntaxe YAML, le schéma JSON et l'existence des plugins
+2g2g validate pipeline.yaml
+
+# Simule le résultat dans le terminal sans créer de fichier
+2g2g run pipeline.yaml --dry-run -v
+
+# Exécute le pipeline pour de vrai
+2g2g run pipeline.yaml
+```
+
+---
+
+## 📝 Référence de configuration (`pipeline.yaml`)
+
+Le fichier de configuration supporte l'injection dynamique des variables d'environnement via la syntaxe **`${VAR}`** (ex: `file: "output/report_${ENV}.json"`).
+
+### Structure générale
+
+| Clé | Obligatoire | Défaut | Description |
+| :--- | :--- | :--- | :--- |
+| `on_error` | Non | `"strict"` | `"strict"` arrête immédiatement l'exécution à la première erreur ; `"tolerant"` ignore l'élément fautif avec un avertissement. |
+| `dead_letter_file` | Non | — | Chemin d'un fichier `.jsonl` enregistrant les enregistrements rejetés en mode `"tolerant"`. |
+| `from` | **Oui** | — | Liste de chemins de fichiers ou de patterns *glob* récursifs (`**/*.json`, `data/*.yaml`). |
+| `to.file` | **Oui** | — | Chemin du fichier cible unique généré. |
+| `to.aggregate` | Non | `"append"` | Stratégie de fusion des sources : `"append"`, `"merge"`, `"upsert"` ou chemin vers un plugin `.wasm`. |
+| `to.template` | Non | — | Chemin vers un fichier template Go (`text/template`) pour formater la sortie. |
+| `to.pipeline` | Non | `[]` | Liste ordonnée d'étapes de transformation (`action` + `params`). |
+
+### Actions natives du pipeline (`to.pipeline`)
+
+| Action | Statut | Paramètres (`params`) | Exemple |
+| :--- | :--- | :--- | :--- |
+| **`sort`** | Disponible | `field` *(requis)*, `order` (`"asc"` ou `"desc"`) | `field: "name", order: "asc"` |
+| **`filter`** | Planifié | `where` *(expression booléenne `expr`)* | `where: 'age >= 18 && active == true'` |
+| **`compute`** | Planifié | `fields` *(map clé → formule `expr`)* | `total_ttc: "price * 1.2"` |
+| **`*.wasm`** | Disponible | Libres *(transmis en JSON au plugin)* | `action: "./plugins/mask.wasm"` |
 
 ---
 
 ## 💻 Utilisation CLI
 
 ```bash
-# Valider la syntaxe et le schéma d'un fichier de configuration
-2g2g validate config.yaml
+# Afficher l'aide générale ou celle d'une sous-commande
+2g2g --help
+2g2g run --help
 
-# Simuler l'exécution et prévisualiser le résultat sans écrire de fichier
-2g2g run config.yaml --dry-run
+# Afficher la version du binaire
+2g2g --version
 
-# Exécuter le pipeline avec une limite mémoire explicite
-2g2g run config.yaml --max-memory 256MB
+# Valider un fichier de configuration
+2g2g validate pipeline.yaml
 
-# Inspecter un fichier binaire MessagePack (ou un fichier temporaire) en JSONL lisible
-2g2g inspect temp/step_2.msgpack | jq .
+# Exécuter un pipeline (avec simulation ou limite mémoire en Mo)
+2g2g run pipeline.yaml --dry-run
+2g2g run pipeline.yaml --max-memory 256 --verbose
 
-# Générer l'auto-complétion shell (bash, zsh, fish, powershell)
-2g2g completion zsh > _2g2g
+# Inspecter un fichier temporaire binaire MessagePack en JSONL lisible
+2g2g inspect /tmp/2g2g/step_1.msgpack
+
+# Installer l'auto-complétion shell (bash, zsh, fish, powershell)
+2g2g completion zsh > "\${fpath}/_2g2g"
 ```
 
 ---
 
-## 📚 Documentation & Conception
+## 🧩 Extensibilité WebAssembly (Plugins)
 
-* **[ARCHITECTURE.md](docs/ARCHITECTURE.md)** : Détails techniques sur la stack (`Cobra`, `wazero`, `Extism`, `Sprig`, `msgpack`), le cycle de vie du flux, la gestion hybride de la mémoire (`MemoryStore` / `TempFileStore` en MessagePack), la passerelle **MessagePack ↔ JSONL** et le contrat du SDK des plugins Wasm (`2g2g-plugin-template`).
+**2g2g** embarque un runtime WebAssembly pur Go (**`wazero` + `Extism`**). Tout chemin se terminant par `.wasm` dans `to.pipeline` (ou `to.aggregate`) est chargé dans un environnement isolé (*sandbox*) sans accès au réseau ni au système de fichiers hôte.
+
+### Créer un plugin en quelques minutes
+Utilisez le dépôt modèle officiel **[2g2g-template-plugin](https://github.com/ysamu-dev/2g2g-template-plugin)** qui fournit la structure prête à compiler (Go/TinyGo, Rust, JS/TS, Python) et un `Taskfile.yml` multi-OS.
+
+### Contrat d'interface JSON
+Chaque plugin reçoit un objet JSON sur son entrée standard Extism et renvoie la liste transformée :
+```json
+{
+  "data": [
+    { "id": 1, "name": "Alice", "email": "alice@example.com" }
+  ],
+  "params": {
+    "fields": ["email"],
+    "replacement": "***"
+  }
+}
+```
 
 ---
 
-## 🚀 Feuille de Route (MVP & Étapes)
+## ⚡ Gestion mémoire et performance
 
-* [ ] **Étape 1 (MVP) :** CLI Cobra (`run`, `validate`), formats JSON & YAML, action native `sort`, `MemoryStore` (moniteur RAM 5×) et exécution d'un premier plugin Wasm via Extism.
-* [ ] **Étape 2 (Formats & Rendu) :** Ajout des formats CSV, JSONL, MessagePack, du moteur de templates (`text/template` + Sprig) et du `TempFileStore` (passerelle MessagePack ↔ JSONL + `2g2g inspect`).
-* [ ] **Étape 3 (Pipeline & DX) :** Enrichissement des actions natives (`merge`, `upsert`, `dedup`, `filter`), validation JSON Schema complète et publication de `2g2g-plugin-template`.
+Pour éviter tout dépassement de mémoire (*OOM Kill*) dans des conteneurs ou pipelines CI/CD contraints tout en conservant la vitesse maximale de la RAM :
+
+* **Estimation préventive (facteur 5×) :** Avant de charger chaque fichier source de taille S, le moteur vérifie que `HeapAlloc + (S * 5)` reste sous **70 %** du budget fixé par `--max-memory` (256 Mo par défaut).
+* **Stockage pivot hybride :** Les données sont traitées en mémoire (`MemoryStore`), avec bascule sur disque en streaming binaire **MessagePack** (`TempFileStore`) pour les jeux de données volumineux.
+
+---
+
+## 🗺️ Feuille de route
+
+* [x] **Socle Core (`v1.0.0`) :** CLI Cobra (`run`, `validate`, `completion`, `--version`), codecs JSON & YAML par registre, validation JSON Schema embarquée, moniteur RAM 5×, action `sort` par registre et exécution de plugins WebAssembly via Extism.
+* [ ] **Expressions & Nouveaux Formats (`v1.1.0`) :** Intégration de `expr-lang/expr` (`filter`, `compute`, `sort` dynamique) et support natif CSV, TOML, XML et JSONL.
+* [ ] **Scalabilité & Templating (`v2.0.0`) :** `TempFileStore` en streaming MessagePack, commande `2g2g inspect`, journal des rejets (`dead_letter_file`), rendu par templates Go (`text/template` + Sprig) et agrégations `merge` / `upsert`.
+
+---
+
+## 🏗️ Architecture & Contribution
+
+Les détails d'implémentation interne (registres de codecs et d'actions, cycle de vie *Go2Get → Get2Go*, contrat Wasm) sont documentés dans **[ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
+
+Les contributions sont les bienvenues ! Pour ajouter un format ou une action native :
+1. Implémentez le codec dans `internal/format/` ou l'action dans `internal/engine/action/` via leur fonction `Register(...)`.
+2. Ajoutez les tests unitaires associés (`go test -v ./...`).
+3. Ouvrez une *Pull Request*.
 
 ---
 

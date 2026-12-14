@@ -5,10 +5,10 @@ from:
   - "examples/users_*.yaml"
 
 to:
-  file: "examples/output/merged_users.json"
+  file: "examples/standard/output/merged_users.json"
   aggregate: "append"
   pipeline:
     - action: sort
       params:
-        field: "id"
+        field: "name"
         order: "asc"
