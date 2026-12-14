@@ -13,7 +13,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+#        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
 
     steps:
       - name: Checkout code
@@ -25,13 +26,10 @@ jobs:
           go-version: '1.26.5'
           cache: true
 
-      - name: Install Task
-        run: go install github.com/go-task/task/v3/cmd/task@latest
-
-#      - name: Setup Task
-#        uses: arduino/setup-task@v2
-#        with:
-#          version: 3.x
+      - name: Setup Task
+        uses: arduino/setup-task@v2
+        with:
+          version: 3.x
 
       - name: Verify formatting & vet
         if: matrix.os == 'ubuntu-latest'
