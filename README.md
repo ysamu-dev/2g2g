@@ -15,8 +15,8 @@ Conçu comme un binaire unique multiplateforme sans dépendance externe (zéro C
 * [Utilisation CLI](#-utilisation-cli)
 * [Extensibilité WebAssembly (Plugins)](#-extensibilité-webassembly-plugins)
 * [Gestion mémoire et performance](#-gestion-mémoire-et-performance)
-* [Feuille de route](#-feuille-de-route)
-* [Architecture & Contribution](#-architecture--contribution)
+* [Feuille de route](#%EF%B8%8F-feuille-de-route)
+* [Architecture & Contribution](#%EF%B8%8F-architecture--contribution)
 
 ---
 
