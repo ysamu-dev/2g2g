@@ -1,0 +1,60 @@
+version: '3'
+
+vars:
+  BINARY_NAME: 2g2g
+  DIST_DIR: dist
+  MODULE_PATH: 2g2g
+  # Récupère le dernier tag Git ou utilise 1.0.0 par défaut
+  VERSION:
+    sh: git describe --tags 2>/dev/null || echo "1.0.0"
+#    sh: git describe --tags --always --dirty 2>/dev/null || echo "1.0.0"
+  LDFLAGS: -s -w -X '{{.MODULE_PATH}}/cmd.Version={{.VERSION}}'
+
+tasks:
+  default:
+    deps: [build]
+
+  test:
+    desc: "Lance l'ensemble des tests unitaires et d'intégration"
+    cmds:
+      - go test -count=1 -v ./...
+
+  build:
+    desc: "Compile le binaire {{.BINARY_NAME}} pour votre OS et CPU actuels"
+    cmds:
+      - mkdir -p {{.DIST_DIR}}
+      - go build -trimpath -ldflags "{{.LDFLAGS}}" -o {{.DIST_DIR}}/{{.BINARY_NAME}}{{exeExt}} .
+      - echo "✅ Binaire généré -> {{.DIST_DIR}}/{{.BINARY_NAME}}{{exeExt}}"
+
+  build:all:
+    desc: "Cross-compile les binaires pour Linux, macOS et Windows (amd64 & arm64)"
+    cmds:
+      - task: build:target
+        vars: { GOOS: linux, GOARCH: amd64, EXT: "" }
+      - task: build:target
+        vars: { GOOS: linux, GOARCH: arm64, EXT: "" }
+      - task: build:target
+        vars: { GOOS: darwin, GOARCH: amd64, EXT: "" }
+      - task: build:target
+        vars: { GOOS: darwin, GOARCH: arm64, EXT: "" }
+      - task: build:target
+        vars: { GOOS: windows, GOARCH: amd64, EXT: ".exe" }
+      - task: build:target
+        vars: { GOOS: windows, GOARCH: arm64, EXT: ".exe" }
+      - echo "✅ Tous les binaires sont prêts dans {{.DIST_DIR}}/"
+
+  build:target:
+    internal: true
+    env:
+      CGO_ENABLED: "0"
+      GOOS: '{{.GOOS}}'
+      GOARCH: '{{.GOARCH}}'
+    cmds:
+      - mkdir -p {{.DIST_DIR}}
+      - go build -trimpath -ldflags "{{.LDFLAGS}}" -o {{.DIST_DIR}}/{{.BINARY_NAME}}-{{.GOOS}}-{{.GOARCH}}{{.EXT}} .
+      - echo "📦 {{.DIST_DIR}}/{{.BINARY_NAME}}-{{.GOOS}}-{{.GOARCH}}{{.EXT}}"
+
+  clean:
+    desc: "Supprime le dossier de build {{.DIST_DIR}}"
+    cmds:
+      - rm -rf {{.DIST_DIR}}

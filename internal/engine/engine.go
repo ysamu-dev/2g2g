@@ -96,6 +96,10 @@ func Run(cfg *config.Config, opts Options) error {
 	if err := os.MkdirAll(filepath.Dir(cfg.To.File), 0o755); err != nil {
 		return err
 	}
+
+	if opts.Verbose {
+		fmt.Println("[Get2Go] Sérialisation et écriture...")
+	}
 	return os.WriteFile(cfg.To.File, outBytes, 0o644)
 }
 
