@@ -1,0 +1,27 @@
+# Fichiers spécifiques à GoLand / JetBrains
+.idea/
+*.iml
+
+# Binaires et exécutables Go
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+/bin/
+/dist/
+
+# Fichiers de test et de couverture
+*.test
+*.out
+coverage.txt
+/examples/*/output/
+/examples/plugins/*.wasm
+
+# Variables d'environnement et secrets
+.env
+.env.local
+
+# Fichiers système (macOS / Windows)
+.DS_Store
+Thumbs.db
