@@ -14,6 +14,8 @@ var rootCmd = &cobra.Command{
 	Short: "2g2g (Go2Get + Get2Go) — Micro-ETL CLI extensible via WebAssembly",
 	Long: `2g2g est un outil CLI permettant d'extraire, agréger et transformer des fichiers 
 (modes 1-1 et N-1) via une configuration YAML et des plugins WebAssembly.`,
+	SilenceUsage:  true, // N'affiche pas l'aide (--help) quand RunE échoue
+	SilenceErrors: true, // Empêche Cobra d'afficher l'erreur avant ton propre fmt.Fprintln
 }
 
 func Execute() {

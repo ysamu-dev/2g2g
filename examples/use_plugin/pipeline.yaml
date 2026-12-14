@@ -1,0 +1,18 @@
+on_error: "strict"
+
+from:
+  - "examples/users_*.json"
+  - "examples/users_*.yaml"
+
+to:
+  file: "examples/use_plugin/output/merged_users.json"
+  aggregate: "append"
+  pipeline:
+    - action: sort
+      params:
+        field: "name"
+        order: "asc"
+    - action: "examples/plugins/mask.wasm"
+      params:
+        fields: ["role", "score"]
+        replacement: "[CONFIDENTIAL]"

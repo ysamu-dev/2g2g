@@ -1,13 +1,13 @@
 package engine
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
-	"strings"
 
 	"2g2g/internal/config"
+	"2g2g/internal/engine/action"
 	"2g2g/internal/format"
 	"2g2g/internal/store"
 
@@ -21,6 +21,8 @@ type Options struct {
 }
 
 func Run(cfg *config.Config, opts Options) error {
+	ctx := context.Background()
+
 	st := store.NewMemoryStore(opts.MaxMemory)
 	defer st.Close()
 
@@ -62,7 +64,7 @@ func Run(cfg *config.Config, opts Options) error {
 		}
 	}
 
-	// 2. Transform : Exécution séquentielle du pipeline sur to
+	// 2. Transform : Exécution séquentielle du pipeline via le registre
 	items, err := st.All()
 	if err != nil {
 		return err
@@ -72,7 +74,7 @@ func Run(cfg *config.Config, opts Options) error {
 		if opts.Verbose {
 			fmt.Printf("[Pipeline] Exécution de l'action '%s'...\n", step.Action)
 		}
-		items, err = executeStep(step, items)
+		items, err = action.Execute(ctx, step.Action, items, step.Params)
 		if err != nil {
 			return fmt.Errorf("étape '%s': %w", step.Action, err)
 		}
@@ -94,10 +96,6 @@ func Run(cfg *config.Config, opts Options) error {
 	if err := os.MkdirAll(filepath.Dir(cfg.To.File), 0o755); err != nil {
 		return err
 	}
-
-	if opts.Verbose {
-		fmt.Printf("[Get2Go] Écriture de %s...\n", cfg.To.File)
-	}
 	return os.WriteFile(cfg.To.File, outBytes, 0o644)
 }
 
@@ -111,31 +109,4 @@ func resolveFiles(patterns []string) ([]string, error) {
 		matched = append(matched, matches...)
 	}
 	return matched, nil
-}
-
-func executeStep(step config.StepConfig, items []store.Item) ([]store.Item, error) {
-	// Point d'accroche Wasm (Extism) pour la prochaine étape
-	if strings.HasSuffix(step.Action, ".wasm") {
-		return nil, fmt.Errorf("exécution plugin Wasm (%s) pas encore branchée", step.Action)
-	}
-
-	switch step.Action {
-	case "sort":
-		field, _ := step.Params["field"].(string)
-		order, _ := step.Params["order"].(string)
-		if field == "" {
-			return nil, fmt.Errorf("le paramètre 'field' est requis pour sort")
-		}
-		sort.SliceStable(items, func(i, j int) bool {
-			a := fmt.Sprintf("%v", items[i][field])
-			b := fmt.Sprintf("%v", items[j][field])
-			if strings.ToLower(order) == "desc" {
-				return a > b
-			}
-			return a < b
-		})
-		return items, nil
-	default:
-		return nil, fmt.Errorf("action inconnue: %s", step.Action)
-	}
 }
