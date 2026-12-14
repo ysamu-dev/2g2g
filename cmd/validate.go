@@ -10,14 +10,14 @@ import (
 
 var validateCmd = &cobra.Command{
 	Use:   "validate <config.yaml>",
-	Short: "Valide la syntaxe et la structure d'un fichier de configuration",
+	Short: "Validates the syntax and structure of a configuration file",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		cfgPath := args[0]
 		if _, err := config.Load(cfgPath); err != nil {
-			return fmt.Errorf("❌ configuration invalide : %w", err)
+			return fmt.Errorf("❌ invalid configuration: %w", err)
 		}
-		fmt.Printf("✅ Configuration valide (%s)\n", cfgPath)
+		fmt.Printf("✅ Valid configuration (%s)\n", cfgPath)
 		return nil
 	},
 }

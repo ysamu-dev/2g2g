@@ -17,7 +17,7 @@ var (
 
 var runCmd = &cobra.Command{
 	Use:   "run <config.yaml>",
-	Short: "Exécute le pipeline défini dans le fichier YAML",
+	Short: "Executes the pipeline defined in the YAML file",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		cfgPath := args[0]
@@ -27,7 +27,7 @@ var runCmd = &cobra.Command{
 
 		cfg, err := config.Load(cfgPath)
 		if err != nil {
-			return fmt.Errorf("❌ erreur de configuration : %w", err)
+			return fmt.Errorf("❌ configuration error: %w", err)
 		}
 
 		opts := engine.Options{
@@ -37,18 +37,18 @@ var runCmd = &cobra.Command{
 		}
 
 		if err := engine.Run(cfg, opts); err != nil {
-			return fmt.Errorf("❌ échec de l'exécution : %w", err)
+			return fmt.Errorf("❌ execution failure: %w", err)
 		}
 
 		if !dryRun {
-			fmt.Printf("✅ Terminé -> %s\n", cfg.To.File)
+			fmt.Printf("✅ Finished -> %s\n", cfg.To.File)
 		}
 		return nil
 	},
 }
 
 func init() {
-	runCmd.Flags().BoolVar(&dryRun, "dry-run", false, "Simule le pipeline sans écrire de fichier sur le disque")
-	runCmd.Flags().Uint64Var(&maxMemMB, "max-memory", 256, "Budget mémoire maximum en Mo avant bascule disque")
+	runCmd.Flags().BoolVar(&dryRun, "dry-run", false, "Simulates the pipeline without writing any file to disk")
+	runCmd.Flags().Uint64Var(&maxMemMB, "max-memory", 256, "Maximum memory budget in MB before switching to disk")
 	rootCmd.AddCommand(runCmd)
 }
