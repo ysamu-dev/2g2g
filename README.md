@@ -52,7 +52,7 @@ Renommez le fichier en `2g2g` (ou `2g2g.exe` sous Windows), rendez-le exécutabl
 ### 2. Via Go (`go install`)
 Si vous disposez d'un environnement Go installé :
 ```bash
-go install https://github.com
+go install https://github.com/ysamu-dev/2g2g
 ```
 
 ### 3. Compilation depuis les sources
