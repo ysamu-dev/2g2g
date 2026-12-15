@@ -1,4 +1,4 @@
-[![Coverage](https://shields.io)](https://gist.github.com/ysamu-dev/59b8b4e65d9e3fd97ba09ebda7e6f15f)
+![Coverage](https://img.shields.io/endpoint?url=https://gist.githubusercontent.com/ysamu-dev/59b8b4e65d9e3fd97ba09ebda7e6f15f/raw/coverage.json)
 
 # 🚀 2g2g (`2 * g2g` = **Go2Get + Get2Go**)
 
