@@ -57,7 +57,7 @@ jobs:
       - name: Publish coverage summary & check threshold (70%)
         run: |
           SUMMARY=$(go tool cover -func=coverage.out | tail -n 1)
-          COVERAGE=(echo "SUMMARY" | awk '{print $3}' | sed 's/%//')
+          COVERAGE=$(echo "SUMMARY" | awk '{print $3}' | sed 's/%//')
           THRESHOLD=70
 
           echo "### 📊 Code Coverage" >> "$GITHUB_STEP_SUMMARY"
