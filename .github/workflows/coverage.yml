@@ -32,8 +32,24 @@ jobs:
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
           echo "Couverture actuelle : ${COVERAGE}% (Seuil requis : ${THRESHOLD}%)"
+          
+          # Exporte la valeur pour l'étape suivante
+          echo "COVERAGE_PCT=${COVERAGE}" >> "$GITHUB_ENV"
 
           if (( $(echo "$COVERAGE < $THRESHOLD" | bc -l) )); then
             echo "::error::La couverture de code (${COVERAGE}%) est inférieure au seuil requis de ${THRESHOLD}%."
             exit 1
           fi
+
+      - name: Update Coverage Badge
+        if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+        uses: schneegans/dynamic-badges-action@v1.9.0
+        with:
+          auth: ${{ secrets.GIST_SECRET }}
+          gistID: 59b8b4e65d9e3fd97ba09ebda7e6f15f
+          filename: coverage.json
+          label: Coverage
+          message: ${{ env.COVERAGE_PCT }}%
+          minColorRange: 0
+          maxColorRange: 70
+          valColorRange: ${{ env.COVERAGE_PCT }}
