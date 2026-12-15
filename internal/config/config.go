@@ -8,12 +8,17 @@ import (
 	"strings"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
-
 	"gopkg.in/yaml.v3"
 )
 
 //go:embed schema.json
 var schemaBytes []byte
+
+var (
+	yamlUnmarshal = yaml.Unmarshal
+	jsonUnmarshal = jsonschema.UnmarshalJSON
+	schemaURL     = "config.schema.json"
+)
 
 type Config struct {
 	OnError        string   `yaml:"on_error"`         // "strict" (défaut) ou "tolerant"
@@ -51,7 +56,7 @@ func Load(path string) (*Config, error) {
 
 	// 3. Décodage vers la structure Config
 	var cfg Config
-	if err := yaml.Unmarshal(expanded, &cfg); err != nil {
+	if err := yamlUnmarshal(expanded, &cfg); err != nil {
 		return nil, fmt.Errorf("décodage YAML impossible: %w", err)
 	}
 
@@ -78,17 +83,17 @@ func ValidateSchema(rawYAML []byte) error {
 		return fmt.Errorf("syntaxe YAML invalide : %w", err)
 	}
 
-	schemaDoc, err := jsonschema.UnmarshalJSON(bytes.NewReader(schemaBytes))
+	schemaDoc, err := jsonUnmarshal(bytes.NewReader(schemaBytes))
 	if err != nil {
 		return fmt.Errorf("erreur interne de lecture du schéma : %w", err)
 	}
 
 	c := jsonschema.NewCompiler()
-	if err := c.AddResource("config.schema.json", schemaDoc); err != nil {
+	if err := c.AddResource(schemaURL, schemaDoc); err != nil {
 		return fmt.Errorf("erreur ajout ressource schéma : %w", err)
 	}
 
-	sch, err := c.Compile("config.schema.json")
+	sch, err := c.Compile(schemaURL)
 	if err != nil {
 		return fmt.Errorf("erreur compilation schéma : %w", err)
 	}
