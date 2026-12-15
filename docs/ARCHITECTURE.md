@@ -170,9 +170,9 @@ Les plugins sont compilés vers WASI (`plugin.wasm`) depuis n'importe quel langa
 │   ├── plugins/
 │   │   └── PLUGIN.md
 │   ├── standard/
-│   │   └── pipeline.yaml
+│   │   └── config.yaml
 │   ├── use_plugin/
-│   │   └── pipeline.yaml
+│   │   └── config.yaml
 │   ├── users_1.json
 │   └── users_2.yaml
 ├── main.go

@@ -6,7 +6,7 @@ Ce dossier accueille les fichiers binaires WebAssembly (`.wasm`) utilisés par l
 
 ## ⚡ Faire fonctionner les exemples (`mask.wasm`)
 
-Pour éviter de versionner des binaires compilés dans ce dépôt, le fichier `mask.wasm` référencé dans `examples/use_plugin/pipeline.yaml` (et exécuté par `internal/wasm/runner_test.go`) est généré depuis le dépôt modèle officiel **`2g2g-template-plugin`**.
+Pour éviter de versionner des binaires compilés dans ce dépôt, le fichier `mask.wasm` référencé dans `../use_plugin/config.yaml` (et exécuté par `internal/wasm/runner_test.go`) est généré depuis le dépôt modèle officiel **[2g2g-template-plugin](https://github.com/ysamu-dev/2g2g-template-plugin)**.
 
 1. **Suivez les instructions de build** du dépôt `github.com/ysamu-dev/2g2g-template-plugin` pour générer le fichier `plugin.wasm` d'exemple.
 2. **Copiez le binaire généré** dans ce dossier sous le nom **`mask.wasm`** :
@@ -19,7 +19,7 @@ Pour éviter de versionner des binaires compilés dans ce dépôt, le fichier `m
    go test -count=1 -v ./internal/wasm/...
 
    # Simuler l'exécution de l'exemple complet
-   go run . run examples/use_plugin/pipeline.yaml --dry-run -v
+   go run . run examples/use_plugin/config.yaml --dry-run -v
    ```
 
 ---
@@ -31,7 +31,7 @@ Pour éviter de versionner des binaires compilés dans ce dépôt, le fichier `m
 ### Fonctions exportées supportées
 Selon l'étape du fichier YAML où le plugin est référencé, `2g2g` appelle la fonction exportée correspondante :
 
-| Emplacement dans `pipeline.yaml` | Fonction Wasm appelée | Rôle |
+| Emplacement dans `config.yaml` | Fonction Wasm appelée | Rôle |
 | :--- | :--- | :--- |
 | `from` | `parse` | Convertit des octets bruts en liste d'objets pivot |
 | `to.aggregate` | `aggregate` | Fusionne plusieurs jeux de données |

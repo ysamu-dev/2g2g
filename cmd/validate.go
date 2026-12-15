@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"os"
 
 	"2g2g/internal/config"
 
@@ -11,13 +12,22 @@ import (
 var validateCmd = &cobra.Command{
 	Use:   "validate <config.yaml>",
 	Short: "Validates the syntax and structure of a configuration file",
-	Args:  cobra.ExactArgs(1),
-	RunE: func(cmd *cobra.Command, args []string) error {
-		cfgPath := args[0]
-		if _, err := config.Load(cfgPath); err != nil {
-			return fmt.Errorf("❌ invalid configuration: %w", err)
+	Args: func(cmd *cobra.Command, args []string) error {
+		if err := cobra.ExactArgs(1)(cmd, args); err != nil {
+			return &ExitError{Code: 2, Err: err}
 		}
-		fmt.Printf("✅ Valid configuration (%s)\n", cfgPath)
+		return nil
+	},
+	RunE: func(cmd *cobra.Command, args []string) error {
+		if _, err := config.Load(args[0]); err != nil {
+			return &ExitError{
+				Code: 2,
+				Err:  fmt.Errorf("❌ invalid configuration: %w", err),
+			}
+		}
+		if verbose {
+			fmt.Fprintf(os.Stderr, "✅ Valid configuration: %s\n", args[0])
+		}
 		return nil
 	},
 }

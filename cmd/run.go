@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"fmt"
-	"runtime/debug"
 
 	"2g2g/internal/config"
 	"2g2g/internal/engine"
@@ -11,37 +10,39 @@ import (
 )
 
 var (
-	dryRun   bool
-	maxMemMB uint64
+	dryRun    bool
+	maxMemory uint64
 )
 
 var runCmd = &cobra.Command{
 	Use:   "run <config.yaml>",
 	Short: "Executes the pipeline defined in the YAML file",
-	Args:  cobra.ExactArgs(1),
+	Args: func(cmd *cobra.Command, args []string) error {
+		if err := cobra.ExactArgs(1)(cmd, args); err != nil {
+			return &ExitError{Code: 2, Err: err}
+		}
+		return nil
+	},
 	RunE: func(cmd *cobra.Command, args []string) error {
-		cfgPath := args[0]
-
-		maxBytes := maxMemMB * 1024 * 1024
-		debug.SetMemoryLimit(int64(maxBytes))
-
-		cfg, err := config.Load(cfgPath)
+		cfg, err := config.Load(args[0])
 		if err != nil {
-			return fmt.Errorf("❌ configuration error: %w", err)
+			return &ExitError{
+				Code: 2,
+				Err:  fmt.Errorf("❌ invalid configuration: %w", err),
+			}
 		}
 
 		opts := engine.Options{
 			DryRun:    dryRun,
-			MaxMemory: maxBytes,
+			MaxMemory: maxMemory * 1024 * 1024, // Conversion Mo -> octets
 			Verbose:   verbose,
 		}
 
 		if err := engine.Run(cfg, opts); err != nil {
-			return fmt.Errorf("❌ execution failure: %w", err)
-		}
-
-		if !dryRun {
-			fmt.Printf("✅ Finished -> %s\n", cfg.To.File)
+			return &ExitError{
+				Code: 1,
+				Err:  fmt.Errorf("❌ pipeline execution failure: %w", err),
+			}
 		}
 		return nil
 	},
@@ -49,6 +50,6 @@ var runCmd = &cobra.Command{
 
 func init() {
 	runCmd.Flags().BoolVar(&dryRun, "dry-run", false, "Simulates the pipeline without writing any file to disk")
-	runCmd.Flags().Uint64Var(&maxMemMB, "max-memory", 256, "Maximum memory budget in MB before switching to disk")
+	runCmd.Flags().Uint64Var(&maxMemory, "max-memory", 256, "Maximum memory budget in MB before switching to disk")
 	rootCmd.AddCommand(runCmd)
 }

@@ -34,7 +34,7 @@ func Run(cfg *config.Config, opts Options) error {
 
 	for _, file := range files {
 		if opts.Verbose {
-			fmt.Printf("[Go2Get] Lecture de %s...\n", file)
+			fmt.Fprintf(os.Stderr, "[Go2Get] Read %s...\n", file)
 		}
 
 		if err := st.CheckFileMemory(file); err != nil {
@@ -44,7 +44,7 @@ func Run(cfg *config.Config, opts Options) error {
 		raw, err := os.ReadFile(file)
 		if err != nil {
 			if cfg.OnError == "tolerant" {
-				fmt.Fprintf(os.Stderr, "[WARN] fichier ignoré (%s): %v\n", file, err)
+				fmt.Fprintf(os.Stderr, "[WARN] file ignored (%s): %v\n", file, err)
 				continue
 			}
 			return err
@@ -53,7 +53,7 @@ func Run(cfg *config.Config, opts Options) error {
 		items, err := format.Parse(format.Ext(file), raw)
 		if err != nil {
 			if cfg.OnError == "tolerant" {
-				fmt.Fprintf(os.Stderr, "[WARN] erreur parsing (%s): %v\n", file, err)
+				fmt.Fprintf(os.Stderr, "[WARN] parsing error (%s): %v\n", file, err)
 				continue
 			}
 			return fmt.Errorf("parsing %s: %w", file, err)
@@ -64,7 +64,7 @@ func Run(cfg *config.Config, opts Options) error {
 		}
 	}
 
-	// 2. Transform : Exécution séquentielle du pipeline via le registre
+	// 2. Transform : Exécution séquentielle du pipeline via le registre d'actions
 	items, err := st.All()
 	if err != nil {
 		return err
@@ -72,7 +72,7 @@ func Run(cfg *config.Config, opts Options) error {
 
 	for _, step := range cfg.To.Pipeline {
 		if opts.Verbose {
-			fmt.Printf("[Pipeline] Exécution de l'action '%s'...\n", step.Action)
+			fmt.Fprintf(os.Stderr, "[Pipeline] Action '%s' executed...\n", step.Action)
 		}
 		items, err = action.Execute(ctx, step.Action, items, step.Params)
 		if err != nil {
@@ -81,15 +81,20 @@ func Run(cfg *config.Config, opts Options) error {
 	}
 	_ = st.Replace(items)
 
-	// 3. Get2Go : Sérialisation et écriture (ou aperçu --dry-run)
+	// 3. Get2Go : Sérialisation et écriture (ou sortie brute sur stdout en --dry-run)
 	outBytes, err := format.Serialize(format.Ext(cfg.To.File), items)
 	if err != nil {
 		return err
 	}
 
 	if opts.DryRun {
-		fmt.Printf("=== DRY-RUN (%d fichiers sources -> %d items) ===\n", len(files), len(items))
-		fmt.Println(string(outBytes))
+		if opts.Verbose {
+			fmt.Fprintf(os.Stderr, "[Dry-Run] %d fichiers sources -> %d items\n", len(files), len(items))
+		}
+		os.Stdout.Write(outBytes)
+		if len(outBytes) > 0 && outBytes[len(outBytes)-1] != '\n' {
+			os.Stdout.Write([]byte("\n"))
+		}
 		return nil
 	}
 

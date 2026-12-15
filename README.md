@@ -11,7 +11,7 @@ Conçu comme un binaire unique multiplateforme sans dépendance externe (zéro C
 * [Pourquoi 2g2g ?](#-pourquoi-2g2g-)
 * [Installation](#-installation)
 * [Démarrage rapide](#-démarrage-rapide)
-* [Référence de configuration (`pipeline.yaml`)](#-référence-de-configuration-pipelineyaml)
+* [Référence de configuration (`config.yaml`)](#-référence-de-configuration-configyaml)
 * [Utilisation CLI](#-utilisation-cli)
 * [Extensibilité WebAssembly (Plugins)](#-extensibilité-webassembly-plugins)
 * [Gestion mémoire et performance](#-gestion-mémoire-et-performance)
@@ -73,7 +73,7 @@ go build -o 2g2g .
 
 ## 🚀 Démarrage rapide
 
-### 1. Préparez vos sources et votre `pipeline.yaml`
+### 1. Préparez vos sources et votre `config.yaml`
 ```yaml
 # yaml-language-server: \$schema=./internal/config/schema.json
 on_error: "strict"
@@ -99,18 +99,18 @@ to:
 ### 2. Validez et exécutez
 ```bash
 # Vérifie la syntaxe YAML, le schéma JSON et l'existence des plugins
-2g2g validate pipeline.yaml
+2g2g validate config.yaml
 
 # Simule le résultat dans le terminal sans créer de fichier
-2g2g run pipeline.yaml --dry-run -v
+2g2g run config.yaml --dry-run -v
 
-# Exécute le pipeline pour de vrai
-2g2g run pipeline.yaml
+# Exécute, réellement, le flux de travail
+2g2g run config.yaml
 ```
 
 ---
 
-## 📝 Référence de configuration (`pipeline.yaml`)
+## 📝 Référence de configuration (`config.yaml`)
 
 Le fichier de configuration supporte l'injection dynamique des variables d'environnement via la syntaxe **`${VAR}`** (ex: `file: "output/report_${ENV}.json"`).
 
@@ -148,11 +148,11 @@ Le fichier de configuration supporte l'injection dynamique des variables d'envir
 2g2g --version
 
 # Valider un fichier de configuration
-2g2g validate pipeline.yaml
+2g2g validate config.yaml
 
 # Exécuter un pipeline (avec simulation ou limite mémoire en Mo)
-2g2g run pipeline.yaml --dry-run
-2g2g run pipeline.yaml --max-memory 256 --verbose
+2g2g run config.yaml --dry-run
+2g2g run config.yaml --max-memory 256 --verbose
 
 # Inspecter un fichier temporaire binaire MessagePack en JSONL lisible
 2g2g inspect /tmp/2g2g/step_1.msgpack
