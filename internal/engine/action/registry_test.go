@@ -26,6 +26,7 @@ func TestActionRegistry(t *testing.T) {
 		}
 		return items, nil
 	})
+	t.Cleanup(func() { delete(registry, "test_tag") })
 
 	if !IsKnown("test_tag") {
 		t.Error("l'action personnalisée 'test_tag' devrait maintenant être reconnue")
@@ -42,5 +43,10 @@ func TestActionRegistry(t *testing.T) {
 	// Vérification de l'erreur sur une action inconnue
 	if _, err := Execute(context.Background(), "unknown_step", nil, nil); err == nil {
 		t.Error("une erreur était attendue pour une action inconnue")
+	}
+
+	// Vérification de l'aiguillage vers le runner Wasm pour les actions `.wasm`
+	if _, err := Execute(context.Background(), "inexistant.wasm", []store.Item{{"id": 1}}, nil); err == nil {
+		t.Error("une erreur était attendue lors de l'appel à un plugin .wasm inexistant")
 	}
 }
