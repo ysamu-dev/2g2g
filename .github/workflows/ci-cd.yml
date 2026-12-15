@@ -13,10 +13,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Problem, on GitHub, with macOS runner
-        #os: [ubuntu-latest, macos-latest, windows-latest]
+        # Problem with macOS runner
         os: [ubuntu-latest, windows-latest]
-
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -28,26 +26,48 @@ jobs:
           cache: true
 
       - name: Setup Task
-        uses: arduino/setup-task@v2
+        uses: arduino/setup-task@v3
         with:
           version: 3.x
 
+      - name: Run tests
+        run: go test -count=1 -v ./...
+
+      - name: Verify build
+        run: task build
+
+  coverage:
+    name: Code Coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.26.5'
+          cache: true
+
       - name: Verify formatting & vet
-        if: matrix.os == 'ubuntu-latest'
         run: |
           gofmt -l .
           go vet ./...
 
       - name: Run tests with coverage
-        run: go test -count=1 -v -covermode=atomic -coverprofile="coverage.out" ./...
+        run: go test -count=1 -v -covermode=atomic -coverprofile=coverage.out ./...
 
-      - name: Publish coverage summary
-        if: matrix.os == 'ubuntu-latest'
+      - name: Publish coverage summary & check threshold (70%)
         run: |
-          echo "### 📊 Code Coverage" >> \$GITHUB_STEP_SUMMARY
-          echo '```text' >> \$GITHUB_STEP_SUMMARY
-          go tool cover -func=coverage.out | tail -n 1 >> \$GITHUB_STEP_SUMMARY
-          echo '```' >> $GITHUB_STEP_SUMMARY
+          SUMMARY=$(go tool cover -func=coverage.out | tail -n 1)
+          COVERAGE=$(echo "$SUMMARY" | awk '{print $3}' | sed 's/%//')
+          THRESHOLD=70
 
-      - name: Verify build
-        run: task build
+          echo "### 📊 Code Coverage" >> "$GITHUB_STEP_SUMMARY"
+          echo '```text' >> "$GITHUB_STEP_SUMMARY"
+          echo "$SUMMARY" >> "GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+          echo "Couverture actuelle : ${COVERAGE}% (Seuil requis : ${THRESHOLD}%)"
+
+          if (( $(echo "$COVERAGE < $THRESHOLD" | bc -l) )); then
+            echo "::error::La couverture de code (${COVERAGE}%) est inférieure au seuil requis de ${THRESHOLD}%."
+            exit 1
+          fi
