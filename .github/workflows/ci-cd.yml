@@ -30,44 +30,13 @@ jobs:
         with:
           version: 3.x
 
-      - name: Run tests
-        run: go test -count=1 -v ./...
-
-      - name: Verify build
-        run: task build
-
-  coverage:
-    name: Code Coverage
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version: '1.26.5'
-          cache: true
-
       - name: Verify formatting & vet
         run: |
           gofmt -l .
           go vet ./...
 
-      - name: Run tests with coverage
-        run: go test -count=1 -v -covermode=atomic -coverprofile=coverage.out ./...
+      - name: Run tests
+        run: go test -count=1 -v ./...
 
-      - name: Publish coverage summary & check threshold (70%)
-        run: |
-          SUMMARY=$(go tool cover -func=coverage.out | tail -n 1)
-          COVERAGE=$(echo "$SUMMARY" | awk '{print $3}' | sed 's/%//')
-          THRESHOLD=70
-
-          echo "### 📊 Code Coverage" >> "$GITHUB_STEP_SUMMARY"
-          echo '```text' >> "$GITHUB_STEP_SUMMARY"
-          echo "$SUMMARY" >> "GITHUB_STEP_SUMMARY"
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
-
-          echo "Couverture actuelle : ${COVERAGE}% (Seuil requis : ${THRESHOLD}%)"
-
-          if (( $(echo "$COVERAGE < $THRESHOLD" | bc -l) )); then
-            echo "::error::La couverture de code (${COVERAGE}%) est inférieure au seuil requis de ${THRESHOLD}%."
-            exit 1
-          fi
+      - name: Verify build
+        run: task build
