@@ -147,10 +147,10 @@ Le fichier de configuration supporte l'injection dynamique des variables d'envir
 # Afficher la version du binaire
 2g2g --version
 
-# Valider un fichier de configuration
+# Valider un fichier de configuration (silencieux si valide, exit 0)
 2g2g validate config.yaml
 
-# Exécuter un pipeline (avec simulation ou limite mémoire en Mo)
+# Exécuter un flux de travail (avec simulation ou limite mémoire en Mo)
 2g2g run config.yaml --dry-run
 2g2g run config.yaml --max-memory 256 --verbose
 
@@ -159,6 +159,27 @@ Le fichier de configuration supporte l'injection dynamique des variables d'envir
 
 # Installer l'auto-complétion shell (bash, zsh, fish, powershell)
 2g2g completion zsh > "\${fpath}/_2g2g"
+```
+
+### Intégration CRON, Scripts & Codes de sortie
+
+**2g2g** est conçu pour s'intégrer nativement dans des tâches **CRON**, des pipelines **CI/CD** ou des chaînes de commandes Unix (`|`, `&&`, `set -e`) :
+
+* **Silence par défaut :** En cas de succès sans `--verbose`, aucune sortie n'est émise afin de garder vos journaux CRON propres.
+* **Séparation stricte `stdout` / `stderr` :**
+  * **`stdout` :** Reçoit **uniquement** les données produites (résultat sérialisé en `--dry-run`, flux JSONL de `inspect`, `--version`). Vous pouvez chaîner directement la sortie vers d'autres outils même avec `-v` (ex: `2g2g run config.yaml --dry-run -v | jq .`).
+  * **`stderr` :** Reçoit tous les messages de diagnostic (`--verbose`), les avertissements en mode tolerant (`[WARN]`) et les erreurs fatales.
+
+| Code de sortie | Signification | Cas déclencheurs |
+| :--- | :--- | :--- |
+| **`0`** | **Succès** | Le flux de travail ou la validation s'est terminé sans erreur fatale. |
+| **`1`** | **Erreur d'exécution** | Échec de lecture/écriture disque, dépassement mémoire, erreur de parsing en mode `strict` ou erreur dans un plugin Wasm. |
+| **`2`** | **Erreur de configuration / CLI** | Argument manquant, drapeau inconnu, fichier YAML introuvable ou non conforme au schéma JSON. |
+
+#### Exemple de tâche CRON
+```cron
+# Exécute le flux de travail chaque heure : silence total si OK, alerte mail uniquement si stderr ou exit != 0
+0 * * * * /usr/local/bin/2g2g run /etc/2g2g/config.yaml
 ```
 
 ---
