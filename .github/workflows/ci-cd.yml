@@ -71,19 +71,3 @@ jobs:
             echo "::error::La couverture de code (${COVERAGE}%) est inférieure au seuil requis de ${THRESHOLD}%."
             exit 1
           fi
-#        run: |
-#          SUMMARY=$(go tool cover -func=coverage.out | tail -n 1)
-#          COVERAGE=(echo "SUMMARY" | awk '{print $3}' | sed 's/%//')
-#          THRESHOLD=70
-#
-#          echo "### 📊 Code Coverage" >> $GITHUB_STEP_SUMMARY
-#          echo '```text' >> $GITHUB_STEP_SUMMARY
-#          echo "SUMMARY" >> GITHUB_STEP_SUMMARY
-#          echo '```' >> $GITHUB_STEP_SUMMARY
-#
-#          echo "Couverture actuelle : ${COVERAGE}% (Seuil requis : ${THRESHOLD}%)"
-#
-#          if (( $(echo "$COVERAGE < $THRESHOLD" | bc -l) )); then
-#            echo "::error::La couverture de code (${COVERAGE}%) est inférieure au seuil requis de ${THRESHOLD}%."
-#            exit 1
-#          fi
