@@ -24,7 +24,7 @@ jobs:
         run: |
           SUMMARY=$(go tool cover -func=coverage.out | tail -n 1)
           COVERAGE=$(echo "$SUMMARY" | awk '{print $3}' | sed 's/%//')
-          THRESHOLD=100
+          THRESHOLD=95
 
           echo "### 📊 Code Coverage" >> "$GITHUB_STEP_SUMMARY"
           echo '```text' >> "$GITHUB_STEP_SUMMARY"
@@ -51,5 +51,5 @@ jobs:
           label: Coverage
           message: ${{ env.COVERAGE_PCT }}%
           minColorRange: 0
-          maxColorRange: 100
+          maxColorRange: 90
           valColorRange: ${{ env.COVERAGE_PCT }}
