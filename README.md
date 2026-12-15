@@ -1,3 +1,5 @@
+[![Coverage](https://shields.io)](https://gist.github.com/ysamu-dev/59b8b4e65d9e3fd97ba09ebda7e6f15f)
+
 # 🚀 2g2g (`2 * g2g` = **Go2Get + Get2Go**)
 
 **2g2g** est un **micro-ETL CLI déclaratif et embarquable**, écrit en **Go**. Il permet d'aller chercher des données (*Go2Get*), de les agréger, filtrer et transformer via un pipeline YAML ou des plugins WebAssembly, puis de les restituer (*Get2Go*) dans le format ou le template de votre choix.
