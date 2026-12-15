@@ -1,13 +1,18 @@
 package engine
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"2g2g/internal/config"
 	"2g2g/internal/format"
+	"2g2g/internal/store"
 )
+
+const testDefaultMem = 256 * 1024 * 1024
 
 func TestEngineEndToEndNTo1(t *testing.T) {
 	tmpDir := t.TempDir()
@@ -34,7 +39,7 @@ func TestEngineEndToEndNTo1(t *testing.T) {
 		},
 	}
 
-	if err := Run(cfg, Options{DryRun: false, MaxMemory: 64 * 1024 * 1024}); err != nil {
+	if err := Run(cfg, Options{DryRun: false, MaxMemory: testDefaultMem, Verbose: true}); err != nil {
 		t.Fatalf("échec exécution moteur : %v", err)
 	}
 
@@ -69,7 +74,7 @@ func TestEngineDryRunDoesNotWriteFile(t *testing.T) {
 		To:      config.ToConfig{File: outFile},
 	}
 
-	if err := Run(cfg, Options{DryRun: true, MaxMemory: 64 * 1024 * 1024}); err != nil {
+	if err := Run(cfg, Options{DryRun: true, MaxMemory: testDefaultMem, Verbose: true}); err != nil {
 		t.Fatalf("échec dry-run : %v", err)
 	}
 
@@ -82,27 +87,40 @@ func TestEngineOnErrorTolerantVsStrict(t *testing.T) {
 	tmpDir := t.TempDir()
 	validSrc := filepath.Join(tmpDir, "1_valid.json")
 	brokenSrc := filepath.Join(tmpDir, "2_broken.json")
+	subDir := filepath.Join(tmpDir, "3_subdir")
 	outFile := filepath.Join(tmpDir, "out.json")
 
 	_ = os.WriteFile(validSrc, []byte(`[{"name": "Alice"}]`), 0o644)
 	_ = os.WriteFile(brokenSrc, []byte(`{invalid json`), 0o644)
+	_ = os.Mkdir(subDir, 0o755)
 
-	baseCfg := config.Config{
-		From: []string{validSrc, brokenSrc},
-		To:   config.ToConfig{File: outFile},
+	// 1. Mode strict sur erreur de lecture (répertoire)
+	strictReadCfg := &config.Config{
+		OnError: "strict",
+		From:    []string{subDir},
+		To:      config.ToConfig{File: outFile},
+	}
+	if err := Run(strictReadCfg, Options{MaxMemory: testDefaultMem}); err == nil {
+		t.Error("le mode 'strict' aurait dû échouer lors de la lecture d'un répertoire")
 	}
 
-	// 1. Mode strict : doit échouer
-	strictCfg := baseCfg
-	strictCfg.OnError = "strict"
-	if err := Run(&strictCfg, Options{MaxMemory: 64 * 1024 * 1024}); err == nil {
+	// 2. Mode strict sur erreur de parsing JSON
+	strictParseCfg := &config.Config{
+		OnError: "strict",
+		From:    []string{validSrc, brokenSrc},
+		To:      config.ToConfig{File: outFile},
+	}
+	if err := Run(strictParseCfg, Options{MaxMemory: testDefaultMem}); err == nil {
 		t.Error("le mode 'strict' aurait dû échouer sur un fichier JSON invalide")
 	}
 
-	// 2. Mode tolerant : doit ignorer le fichier cassé et produire la sortie avec Alice
-	tolerantCfg := baseCfg
-	tolerantCfg.OnError = "tolerant"
-	if err := Run(&tolerantCfg, Options{MaxMemory: 64 * 1024 * 1024}); err != nil {
+	// 3. Mode tolerant : ignore le répertoire illisible ET le fichier cassé
+	tolerantCfg := &config.Config{
+		OnError: "tolerant",
+		From:    []string{validSrc, subDir, brokenSrc},
+		To:      config.ToConfig{File: outFile},
+	}
+	if err := Run(tolerantCfg, Options{MaxMemory: testDefaultMem}); err != nil {
 		t.Fatalf("le mode 'tolerant' n'aurait pas dû échouer : %v", err)
 	}
 
@@ -114,4 +132,133 @@ func TestEngineOnErrorTolerantVsStrict(t *testing.T) {
 	if len(res) != 1 || res[0]["name"] != "Alice" {
 		t.Errorf("attendu uniquement Alice, obtenu : %+v", res)
 	}
+}
+
+func TestEngineErrors(t *testing.T) {
+	tmpDir := t.TempDir()
+	validSrc := filepath.Join(tmpDir, "valid.json")
+	_ = os.WriteFile(validSrc, []byte(`[{"id": 1}]`), 0o644)
+
+	t.Run("pattern glob invalide", func(t *testing.T) {
+		cfg := &config.Config{
+			From: []string{"[unclosed-glob"},
+			To:   config.ToConfig{File: filepath.Join(tmpDir, "out.json")},
+		}
+		err := Run(cfg, Options{MaxMemory: testDefaultMem})
+		if err == nil || !strings.Contains(err.Error(), "pattern glob invalide") {
+			t.Errorf("attendu erreur glob invalide, obtenu : %v", err)
+		}
+	})
+
+	t.Run("dépassement budget mémoire", func(t *testing.T) {
+		cfg := &config.Config{
+			From: []string{validSrc},
+			To:   config.ToConfig{File: filepath.Join(tmpDir, "out.json")},
+		}
+		err := Run(cfg, Options{MaxMemory: 1 * 1024 * 1024})
+		if err == nil || !strings.Contains(err.Error(), "seuil mémoire dépassé") {
+			t.Errorf("attendu erreur de dépassement mémoire, obtenu : %v", err)
+		}
+	})
+
+	t.Run("erreur étape pipeline", func(t *testing.T) {
+		cfg := &config.Config{
+			From: []string{validSrc},
+			To: config.ToConfig{
+				File: filepath.Join(tmpDir, "out.json"),
+				Pipeline: []config.StepConfig{
+					{Action: "action_inconnue"},
+				},
+			},
+		}
+		err := Run(cfg, Options{MaxMemory: testDefaultMem})
+		if err == nil || !strings.Contains(err.Error(), "étape 'action_inconnue'") {
+			t.Errorf("attendu erreur d'étape pipeline, obtenu : %v", err)
+		}
+	})
+
+	t.Run("format de sortie non supporté", func(t *testing.T) {
+		cfg := &config.Config{
+			From: []string{validSrc},
+			To:   config.ToConfig{File: filepath.Join(tmpDir, "out.unknown")},
+		}
+		err := Run(cfg, Options{MaxMemory: testDefaultMem})
+		if err == nil {
+			t.Error("attendu erreur de sérialisation pour extension .unknown")
+		}
+	})
+
+	t.Run("impossible de créer le dossier de sortie", func(t *testing.T) {
+		blockingFile := filepath.Join(tmpDir, "not_a_dir")
+		_ = os.WriteFile(blockingFile, []byte("block"), 0o644)
+
+		cfg := &config.Config{
+			From: []string{validSrc},
+			To:   config.ToConfig{File: filepath.Join(blockingFile, "out.json")},
+		}
+		err := Run(cfg, Options{MaxMemory: testDefaultMem})
+		if err == nil {
+			t.Error("attendu erreur MkdirAll lorsque le parent est un fichier")
+		}
+	})
+}
+
+type failingStore struct {
+	engineStore
+	appendErr error
+	allErr    error
+}
+
+func (f *failingStore) Append(items []store.Item) error {
+	if f.appendErr != nil {
+		return f.appendErr
+	}
+	return f.engineStore.Append(items)
+}
+
+func (f *failingStore) All() ([]store.Item, error) {
+	if f.allErr != nil {
+		return nil, f.allErr
+	}
+	return f.engineStore.All()
+}
+
+func TestEngineStoreErrors(t *testing.T) {
+	tmpDir := t.TempDir()
+	validSrc := filepath.Join(tmpDir, "valid.json")
+	_ = os.WriteFile(validSrc, []byte(`[{"id": 1}]`), 0o644)
+
+	cfg := &config.Config{
+		From: []string{validSrc},
+		To:   config.ToConfig{File: filepath.Join(tmpDir, "out.json")},
+	}
+
+	origNewStore := newStore
+	t.Cleanup(func() { newStore = origNewStore })
+
+	t.Run("erreur st.Append", func(t *testing.T) {
+		newStore = func(maxMemory uint64) engineStore {
+			return &failingStore{
+				engineStore: store.NewMemoryStore(maxMemory),
+				appendErr:   fmt.Errorf("erreur simulée Append"),
+			}
+		}
+		err := Run(cfg, Options{MaxMemory: testDefaultMem})
+		if err == nil || !strings.Contains(err.Error(), "erreur simulée Append") {
+			t.Errorf("attendu erreur Append, obtenu : %v", err)
+		}
+	})
+
+	t.Run("erreur st.All", func(t *testing.T) {
+		newStore = func(maxMemory uint64) engineStore {
+			return &failingStore{
+				engineStore: store.NewMemoryStore(maxMemory),
+				allErr:      fmt.Errorf("erreur simulée All"),
+			}
+		}
+		err := Run(cfg, Options{MaxMemory: testDefaultMem})
+		if err == nil || !strings.Contains(err.Error(), "erreur simulée All") {
+			t.Errorf("attendu erreur All, obtenu : %v", err)
+		}
+	})
 }

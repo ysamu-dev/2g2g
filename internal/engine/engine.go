@@ -20,10 +20,19 @@ type Options struct {
 	Verbose   bool
 }
 
+type engineStore interface {
+	store.Store
+	CheckFileMemory(path string) error
+}
+
+var newStore = func(maxMemory uint64) engineStore {
+	return store.NewMemoryStore(maxMemory)
+}
+
 func Run(cfg *config.Config, opts Options) error {
 	ctx := context.Background()
 
-	st := store.NewMemoryStore(opts.MaxMemory)
+	st := newStore(opts.MaxMemory)
 	defer st.Close()
 
 	// 1. Go2Get : Résolution des globs et extraction
@@ -103,7 +112,7 @@ func Run(cfg *config.Config, opts Options) error {
 	}
 
 	if opts.Verbose {
-		fmt.Println("[Get2Go] Sérialisation et écriture...")
+		fmt.Fprintln(os.Stderr, "[Get2Go] Sérialisation et écriture...")
 	}
 	return os.WriteFile(cfg.To.File, outBytes, 0o644)
 }
