@@ -20,7 +20,7 @@ to:
         field: "name"
         order: "desc"
 `
-	cfgPath := filepath.Join(t.TempDir(), "pipeline.yaml")
+	cfgPath := filepath.Join(t.TempDir(), "config.yaml")
 	if err := os.WriteFile(cfgPath, []byte(yamlContent), 0o644); err != nil {
 		t.Fatal(err)
 	}

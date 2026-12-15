@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"os"
 
@@ -11,6 +12,20 @@ import (
 var Version = "1.0.0"
 
 var verbose bool
+
+// ExitError permet de retourner un code de sortie POSIX spécifique (1 = exécution, 2 = config/usage).
+type ExitError struct {
+	Code int
+	Err  error
+}
+
+func (e *ExitError) Error() string {
+	return e.Err.Error()
+}
+
+func (e *ExitError) Unwrap() error {
+	return e.Err
+}
 
 var rootCmd = &cobra.Command{
 	Use:     "2g2g",
@@ -25,10 +40,20 @@ var rootCmd = &cobra.Command{
 func Execute() {
 	if err := rootCmd.Execute(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
+		var exitErr *ExitError
+		if errors.As(err, &exitErr) {
+			os.Exit(exitErr.Code)
+		}
 		os.Exit(1)
 	}
+	// return code 0, implicit
 }
 
 func init() {
-	rootCmd.PersistentFlags().BoolVarP(&verbose, "verbose", "v", false, "enable detailed logs")
+	rootCmd.PersistentFlags().BoolVarP(&verbose, "verbose", "v", false, "enable detailed logs on stderr")
+
+	// Si Cobra détecte une erreur de flag (ex: --flag-inconnu), renvoyer le code 2.
+	rootCmd.SetFlagErrorFunc(func(cmd *cobra.Command, err error) error {
+		return &ExitError{Code: 2, Err: err}
+	})
 }

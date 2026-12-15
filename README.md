@@ -11,7 +11,7 @@ Conçu comme un binaire unique multiplateforme sans dépendance externe (zéro C
 * [Pourquoi 2g2g ?](#-pourquoi-2g2g-)
 * [Installation](#-installation)
 * [Démarrage rapide](#-démarrage-rapide)
-* [Référence de configuration (`pipeline.yaml`)](#-référence-de-configuration-pipelineyaml)
+* [Référence de configuration (`config.yaml`)](#-référence-de-configuration-configyaml)
 * [Utilisation CLI](#-utilisation-cli)
 * [Extensibilité WebAssembly (Plugins)](#-extensibilité-webassembly-plugins)
 * [Gestion mémoire et performance](#-gestion-mémoire-et-performance)
@@ -73,7 +73,7 @@ go build -o 2g2g .
 
 ## 🚀 Démarrage rapide
 
-### 1. Préparez vos sources et votre `pipeline.yaml`
+### 1. Préparez vos sources et votre `config.yaml`
 ```yaml
 # yaml-language-server: \$schema=./internal/config/schema.json
 on_error: "strict"
@@ -99,18 +99,18 @@ to:
 ### 2. Validez et exécutez
 ```bash
 # Vérifie la syntaxe YAML, le schéma JSON et l'existence des plugins
-2g2g validate pipeline.yaml
+2g2g validate config.yaml
 
 # Simule le résultat dans le terminal sans créer de fichier
-2g2g run pipeline.yaml --dry-run -v
+2g2g run config.yaml --dry-run -v
 
-# Exécute le pipeline pour de vrai
-2g2g run pipeline.yaml
+# Exécute, réellement, le flux de travail
+2g2g run config.yaml
 ```
 
 ---
 
-## 📝 Référence de configuration (`pipeline.yaml`)
+## 📝 Référence de configuration (`config.yaml`)
 
 Le fichier de configuration supporte l'injection dynamique des variables d'environnement via la syntaxe **`${VAR}`** (ex: `file: "output/report_${ENV}.json"`).
 
@@ -147,18 +147,39 @@ Le fichier de configuration supporte l'injection dynamique des variables d'envir
 # Afficher la version du binaire
 2g2g --version
 
-# Valider un fichier de configuration
-2g2g validate pipeline.yaml
+# Valider un fichier de configuration (silencieux si valide, exit 0)
+2g2g validate config.yaml
 
-# Exécuter un pipeline (avec simulation ou limite mémoire en Mo)
-2g2g run pipeline.yaml --dry-run
-2g2g run pipeline.yaml --max-memory 256 --verbose
+# Exécuter un flux de travail (avec simulation ou limite mémoire en Mo)
+2g2g run config.yaml --dry-run
+2g2g run config.yaml --max-memory 256 --verbose
 
 # Inspecter un fichier temporaire binaire MessagePack en JSONL lisible
 2g2g inspect /tmp/2g2g/step_1.msgpack
 
 # Installer l'auto-complétion shell (bash, zsh, fish, powershell)
 2g2g completion zsh > "\${fpath}/_2g2g"
+```
+
+### Intégration CRON, Scripts & Codes de sortie
+
+**2g2g** est conçu pour s'intégrer nativement dans des tâches **CRON**, des pipelines **CI/CD** ou des chaînes de commandes Unix (`|`, `&&`, `set -e`) :
+
+* **Silence par défaut :** En cas de succès sans `--verbose`, aucune sortie n'est émise afin de garder vos journaux CRON propres.
+* **Séparation stricte `stdout` / `stderr` :**
+  * **`stdout` :** Reçoit **uniquement** les données produites (résultat sérialisé en `--dry-run`, flux JSONL de `inspect`, `--version`). Vous pouvez chaîner directement la sortie vers d'autres outils même avec `-v` (ex: `2g2g run config.yaml --dry-run -v | jq .`).
+  * **`stderr` :** Reçoit tous les messages de diagnostic (`--verbose`), les avertissements en mode tolerant (`[WARN]`) et les erreurs fatales.
+
+| Code de sortie | Signification | Cas déclencheurs |
+| :--- | :--- | :--- |
+| **`0`** | **Succès** | Le flux de travail ou la validation s'est terminé sans erreur fatale. |
+| **`1`** | **Erreur d'exécution** | Échec de lecture/écriture disque, dépassement mémoire, erreur de parsing en mode `strict` ou erreur dans un plugin Wasm. |
+| **`2`** | **Erreur de configuration / CLI** | Argument manquant, drapeau inconnu, fichier YAML introuvable ou non conforme au schéma JSON. |
+
+#### Exemple de tâche CRON
+```cron
+# Exécute le flux de travail chaque heure : silence total si OK, alerte mail uniquement si stderr ou exit != 0
+0 * * * * /usr/local/bin/2g2g run /etc/2g2g/config.yaml
 ```
 
 ---

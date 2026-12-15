@@ -84,11 +84,11 @@ func ValidateSchema(rawYAML []byte) error {
 	}
 
 	c := jsonschema.NewCompiler()
-	if err := c.AddResource("pipeline.schema.json", schemaDoc); err != nil {
+	if err := c.AddResource("config.schema.json", schemaDoc); err != nil {
 		return fmt.Errorf("erreur ajout ressource schéma : %w", err)
 	}
 
-	sch, err := c.Compile("pipeline.schema.json")
+	sch, err := c.Compile("config.schema.json")
 	if err != nil {
 		return fmt.Errorf("erreur compilation schéma : %w", err)
 	}
