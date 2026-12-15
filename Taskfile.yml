@@ -19,6 +19,15 @@ tasks:
     cmds:
       - go test -count=1 -v ./...
 
+  coverage:
+    desc: "Calcule le code coverage et affiche le détail par fonction"
+    cmds:
+      - '[ -d coverage ] && rm -rf coverage || true'
+      - mkdir coverage
+      - go test -count=1 -v -covermode=atomic -coverprofile="coverage/coverage.out" ./...
+      - go tool cover -func="coverage/coverage.out"
+      - go tool cover -html="coverage/coverage.out" -o "coverage/coverage.html"
+
   build:
     desc: "Compile le binaire {{.BINARY_NAME}} pour votre OS et CPU actuels"
     cmds:
