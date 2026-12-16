@@ -21,10 +21,10 @@ func TestSortActionAscAndDesc(t *testing.T) {
 		"order": "asc",
 	})
 	if err != nil {
-		t.Fatalf("erreur sort asc : %v", err)
+		t.Fatalf("asc sort error: %v", err)
 	}
 	if asc[0]["name"] != "Alice" || asc[1]["name"] != "Bob" || asc[2]["name"] != "Charlie" {
-		t.Errorf("tri ascendant incorrect : %+v", asc)
+		t.Errorf("incorrect ascending sort: %+v", asc)
 	}
 
 	// Tri descendant (insensible à la casse sur "DESC")
@@ -38,10 +38,10 @@ func TestSortActionAscAndDesc(t *testing.T) {
 		"order": "DESC",
 	})
 	if err != nil {
-		t.Fatalf("erreur sort desc : %v", err)
+		t.Fatalf("desc sort error: %v", err)
 	}
 	if desc[0]["name"] != "Charlie" || desc[1]["name"] != "Bob" || desc[2]["name"] != "Alice" {
-		t.Errorf("tri descendant incorrect : %+v", desc)
+		t.Errorf("incorrect descending sort: %+v", desc)
 	}
 }
 
@@ -50,6 +50,6 @@ func TestSortActionMissingFieldError(t *testing.T) {
 	items := []store.Item{{"name": "Alice"}}
 
 	if _, err := Execute(ctx, "sort", items, map[string]any{}); err == nil {
-		t.Error("une erreur était attendue lorsque le paramètre 'field' est manquant")
+		t.Error("an error was expected when the 'field' parameter is missing")
 	}
 }

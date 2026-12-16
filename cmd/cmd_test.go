@@ -21,29 +21,29 @@ func resetFlags(t *testing.T) {
 }
 
 func TestExitErrorMethods(t *testing.T) {
-	inner := errors.New("erreur sous-jacente")
+	inner := errors.New("underlying error")
 	exitErr := &ExitError{Code: 2, Err: inner}
 
-	if exitErr.Error() != "erreur sous-jacente" {
-		t.Errorf("Error() attendu 'erreur sous-jacente', obtenu '%s'", exitErr.Error())
+	if exitErr.Error() != "underlying error" {
+		t.Errorf("Error() expected 'underlying error', got '%s'", exitErr.Error())
 	}
 	if !errors.Is(exitErr, inner) {
-		t.Error("Unwrap() devrait exposer l'erreur sous-jacente")
+		t.Error("Unwrap() should expose the underlying error")
 	}
 }
 
 func TestFlagErrorFunc(t *testing.T) {
 	resetFlags(t)
-	rootCmd.SetArgs([]string{"--flag-inconnu"})
+	rootCmd.SetArgs([]string{"--unknown-flag"})
 
 	err := rootCmd.Execute()
 	if err == nil {
-		t.Fatal("attendu une erreur pour un flag inconnu")
+		t.Fatal("expected an error for an unknown flag")
 	}
 
 	var exitErr *ExitError
 	if !errors.As(err, &exitErr) || exitErr.Code != 2 {
-		t.Errorf("attendu ExitError avec Code 2, obtenu : %v", err)
+		t.Errorf("expected ExitError with Code 2, got: %v", err)
 	}
 }
 
@@ -61,33 +61,33 @@ func TestValidateCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	t.Run("succès avec --verbose", func(t *testing.T) {
+	t.Run("success with --verbose", func(t *testing.T) {
 		resetFlags(t)
 		rootCmd.SetArgs([]string{"validate", validCfg, "--verbose"})
 		if err := rootCmd.Execute(); err != nil {
-			t.Fatalf("attendu succès validate, obtenu : %v", err)
+			t.Fatalf("expected validate success, got: %v", err)
 		}
 	})
 
-	t.Run("argument manquant -> code 2", func(t *testing.T) {
+	t.Run("missing argument -> code 2", func(t *testing.T) {
 		resetFlags(t)
 		rootCmd.SetArgs([]string{"validate"})
 		err := rootCmd.Execute()
 
 		var exitErr *ExitError
 		if !errors.As(err, &exitErr) || exitErr.Code != 2 {
-			t.Errorf("attendu ExitError(2), obtenu : %v", err)
+			t.Errorf("expected ExitError(2), got: %v", err)
 		}
 	})
 
-	t.Run("configuration invalide -> code 2", func(t *testing.T) {
+	t.Run("invalid configuration -> code 2", func(t *testing.T) {
 		resetFlags(t)
 		rootCmd.SetArgs([]string{"validate", invalidCfg})
 		err := rootCmd.Execute()
 
 		var exitErr *ExitError
 		if !errors.As(err, &exitErr) || exitErr.Code != 2 {
-			t.Errorf("attendu ExitError(2), obtenu : %v", err)
+			t.Errorf("expected ExitError(2), got: %v", err)
 		}
 	})
 }
@@ -120,44 +120,44 @@ func TestRunCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	t.Run("succès exécution complète", func(t *testing.T) {
+	t.Run("successful complete execution", func(t *testing.T) {
 		resetFlags(t)
 		rootCmd.SetArgs([]string{"run", validCfg, "--dry-run", "--max-memory", "128", "-v"})
 		if err := rootCmd.Execute(); err != nil {
-			t.Fatalf("attendu succès run, obtenu : %v", err)
+			t.Fatalf("expected run success, got: %v", err)
 		}
 	})
 
-	t.Run("argument manquant -> code 2", func(t *testing.T) {
+	t.Run("missing argument -> code 2", func(t *testing.T) {
 		resetFlags(t)
 		rootCmd.SetArgs([]string{"run"})
 		err := rootCmd.Execute()
 
 		var exitErr *ExitError
 		if !errors.As(err, &exitErr) || exitErr.Code != 2 {
-			t.Errorf("attendu ExitError(2), obtenu : %v", err)
+			t.Errorf("expected ExitError(2), got: %v", err)
 		}
 	})
 
-	t.Run("configuration invalide -> code 2", func(t *testing.T) {
+	t.Run("invalid configuration -> code 2", func(t *testing.T) {
 		resetFlags(t)
 		rootCmd.SetArgs([]string{"run", invalidCfg})
 		err := rootCmd.Execute()
 
 		var exitErr *ExitError
 		if !errors.As(err, &exitErr) || exitErr.Code != 2 {
-			t.Errorf("attendu ExitError(2), obtenu : %v", err)
+			t.Errorf("expected ExitError(2), got: %v", err)
 		}
 	})
 
-	t.Run("échec exécution moteur -> code 1", func(t *testing.T) {
+	t.Run("engine execution failure -> code 1", func(t *testing.T) {
 		resetFlags(t)
 		rootCmd.SetArgs([]string{"run", engineFailCfg})
 		err := rootCmd.Execute()
 
 		var exitErr *ExitError
 		if !errors.As(err, &exitErr) || exitErr.Code != 1 {
-			t.Errorf("attendu ExitError(1), obtenu : %v", err)
+			t.Errorf("expected ExitError(1), got: %v", err)
 		}
 	})
 }
@@ -195,39 +195,39 @@ func TestExecuteSubprocess(t *testing.T) {
 			if errors.As(err, &exitErr) {
 				exitCode = exitErr.ExitCode()
 			} else {
-				t.Fatalf("erreur inattendue sous-processus : %v", err)
+				t.Fatalf("unexpected subprocess error: %v", err)
 			}
 		}
 		return exitCode, stdout.String(), stderr.String()
 	}
 
-	t.Run("code 0 sur validation réussie et silence par défaut", func(t *testing.T) {
+	t.Run("code 0 upon successful validation, and silent by default", func(t *testing.T) {
 		code, stdout, stderr := runSubprocess("validate", validCfg)
 		if code != 0 {
-			t.Errorf("attendu code 0, obtenu %d (stderr: %s)", code, stderr)
+			t.Errorf("expected code 0, got %d (stderr: %s)", code, stderr)
 		}
 		if stdout != "" || stderr != "" {
-			t.Errorf("attendu silence total sans -v, obtenu stdout=%q stderr=%q", stdout, stderr)
+			t.Errorf("total silence awaited, without -v, got stdout=%q stderr=%q", stdout, stderr)
 		}
 	})
 
-	t.Run("code 2 sur argument manquant", func(t *testing.T) {
+	t.Run("code 2 for missing argument", func(t *testing.T) {
 		code, _, stderr := runSubprocess("validate")
 		if code != 2 {
-			t.Errorf("attendu code 2, obtenu %d", code)
+			t.Errorf("expected code 2, got %d", code)
 		}
 		if stderr == "" {
-			t.Error("attendu message d'erreur sur stderr")
+			t.Error("expected error message on stderr")
 		}
 	})
 
-	t.Run("code 1 sur sous-commande inconnue (erreur Cobra générique)", func(t *testing.T) {
-		code, _, stderr := runSubprocess("commande-inexistante")
+	t.Run("code 1 on unknown subcommand (generic Cobra error)", func(t *testing.T) {
+		code, _, stderr := runSubprocess("not-found-command")
 		if code != 1 {
-			t.Errorf("attendu code 1, obtenu %d", code)
+			t.Errorf("expected code 1, got %d", code)
 		}
 		if stderr == "" {
-			t.Error("attendu message d'erreur sur stderr")
+			t.Error("expected error message on stderr")
 		}
 	})
 }

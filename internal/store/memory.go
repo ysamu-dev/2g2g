@@ -43,7 +43,7 @@ func (s *MemoryStore) CheckFileMemory(filePath string) error {
 
 	estimatedNeed := uint64(info.Size()) * 5
 	if s.memoryThreshold > 0 && (m.HeapAlloc+estimatedNeed) > s.memoryThreshold {
-		return fmt.Errorf("seuil mémoire dépassé pour %s (estimé: %d Mo, seuil: %d Mo)",
+		return fmt.Errorf("memory threshold exceeded for %s (estimated: %d Mo, threshold: %d Mo)",
 			filePath, (m.HeapAlloc+estimatedNeed)/(1024*1024), s.memoryThreshold/(1024*1024))
 	}
 	return nil

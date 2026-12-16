@@ -10,43 +10,43 @@ import (
 func TestActionRegistry(t *testing.T) {
 	// Vérifie les actions connues par défaut (native `sort` + extension `.wasm`)
 	if !IsKnown("sort") {
-		t.Error("l'action native 'sort' devrait être enregistrée")
+		t.Error("the native 'sort' action should be registered")
 	}
 	if !IsKnown("./plugins/custom.wasm") {
-		t.Error("les fichiers .wasm devraient être reconnus")
+		t.Error(".wasm files should be recognized")
 	}
-	if IsKnown("action_inexistante") {
-		t.Error("une action non enregistrée ne devrait pas être reconnue")
+	if IsKnown("unregistered_action") {
+		t.Error("an unregistered action should not be recognized")
 	}
 
 	// Enregistrement d'une action custom temporaire
-	Register("test_tag", func(_ context.Context, items []store.Item, params map[string]any) ([]store.Item, error) {
+	Register("tag_test", func(_ context.Context, items []store.Item, params map[string]any) ([]store.Item, error) {
 		for _, item := range items {
 			item["tagged"] = params["value"]
 		}
 		return items, nil
 	})
-	t.Cleanup(func() { delete(registry, "test_tag") })
+	t.Cleanup(func() { delete(registry, "tag_test") })
 
-	if !IsKnown("test_tag") {
-		t.Error("l'action personnalisée 'test_tag' devrait maintenant être reconnue")
+	if !IsKnown("tag_test") {
+		t.Error("the custom action 'tag_test' should now be recognized")
 	}
 
-	res, err := Execute(context.Background(), "test_tag", []store.Item{{"id": 1}}, map[string]any{"value": true})
+	res, err := Execute(context.Background(), "tag_test", []store.Item{{"id": 1}}, map[string]any{"value": true})
 	if err != nil {
-		t.Fatalf("erreur inattendue lors de l'exécution : %v", err)
+		t.Fatalf("unexpected error during execution: %v", err)
 	}
 	if len(res) != 1 || res[0]["tagged"] != true {
-		t.Errorf("l'action enregistrée n'a pas modifié l'item : %+v", res)
+		t.Errorf("the registered action did not modify the item: %+v", res)
 	}
 
 	// Vérification de l'erreur sur une action inconnue
 	if _, err := Execute(context.Background(), "unknown_step", nil, nil); err == nil {
-		t.Error("une erreur était attendue pour une action inconnue")
+		t.Error("an error was expected for an unknown action")
 	}
 
 	// Vérification de l'aiguillage vers le runner Wasm pour les actions `.wasm`
-	if _, err := Execute(context.Background(), "inexistant.wasm", []store.Item{{"id": 1}}, nil); err == nil {
-		t.Error("une erreur était attendue lors de l'appel à un plugin .wasm inexistant")
+	if _, err := Execute(context.Background(), "not_found.wasm", []store.Item{{"id": 1}}, nil); err == nil {
+		t.Error("an error was expected when calling a not found .wasm plugin")
 	}
 }

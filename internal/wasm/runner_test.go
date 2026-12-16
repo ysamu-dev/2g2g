@@ -28,7 +28,7 @@ func buildExtismMockWasm(returnPayload string) []byte {
 	pLen := byte(len(payload))
 
 	// Section 1 (Type):
-	//   type 0: (i64) -> (i64)       [extism alloc(length) -> offset]
+	//   type 0: (i64) -> (i64)     [extism alloc(length) -> offset]
 	//   type 1: (i64, i64) -> ()   [extism output_set(offset, length)]
 	//   type 2: () -> (i32)        [transform() -> exit_code]
 	typeSec := wasmSection(0x01, []byte{
@@ -111,22 +111,22 @@ func TestRunTransformErrors(t *testing.T) {
 	tmpDir := t.TempDir()
 	items := []store.Item{{"id": 1, "email": "alice@example.com"}}
 
-	t.Run("fichier wasm inexistant", func(t *testing.T) {
+	t.Run("WASM file does not exist", func(t *testing.T) {
 		_, err := RunTransform(ctx, filepath.Join(tmpDir, "inexistant.wasm"), items, nil)
-		if err == nil || !strings.Contains(err.Error(), "chargement plugin Wasm") {
-			t.Errorf("attendu erreur de chargement, obtenu : %v", err)
+		if err == nil || !strings.Contains(err.Error(), "loading Wasm plugin") {
+			t.Errorf("expected loading error, got: %v", err)
 		}
 	})
 
-	t.Run("fichier wasm corrompu", func(t *testing.T) {
+	t.Run("corrupted WASM file", func(t *testing.T) {
 		badWasm := filepath.Join(tmpDir, "corrupted.wasm")
 		if err := os.WriteFile(badWasm, []byte("not a valid wasm binary"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 
 		_, err := RunTransform(ctx, badWasm, items, nil)
-		if err == nil || !strings.Contains(err.Error(), "chargement plugin Wasm") {
-			t.Errorf("attendu erreur de chargement, obtenu : %v", err)
+		if err == nil || !strings.Contains(err.Error(), "loading Wasm plugin") {
+			t.Errorf("expected loading error, got: %v", err)
 		}
 	})
 
@@ -135,18 +135,18 @@ func TestRunTransformErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	t.Run("erreur encodage entrée JSON", func(t *testing.T) {
+	t.Run("JSON input encoding error", func(t *testing.T) {
 		// math.NaN() n'est pas sérialisable par encoding/json
 		invalidParams := map[string]any{"bad": math.NaN()}
 		_, err := RunTransform(ctx, emptyWasmPath, items, invalidParams)
-		if err == nil || !strings.Contains(err.Error(), "encodage entrée Wasm") {
-			t.Errorf("attendu erreur d'encodage JSON, obtenu : %v", err)
+		if err == nil || !strings.Contains(err.Error(), "WASM input encoding") {
+			t.Errorf("expected JSON encoding error, got: %v", err)
 		}
 	})
 
 	t.Run("erreur exécution fonction transform manquante", func(t *testing.T) {
 		_, err := RunTransform(ctx, emptyWasmPath, items, nil)
-		if err == nil || !strings.Contains(err.Error(), "exécution plugin Wasm") {
+		if err == nil || !strings.Contains(err.Error(), "WASM plugin execution") {
 			t.Errorf("attendu erreur d'exécution Wasm, obtenu : %v", err)
 		}
 	})
@@ -158,8 +158,8 @@ func TestRunTransformErrors(t *testing.T) {
 		}
 
 		_, err := RunTransform(ctx, invalidOutWasm, items, map[string]any{"k": "v"})
-		if err == nil || !strings.Contains(err.Error(), "décodage sortie Wasm") {
-			t.Errorf("attendu erreur de décodage sortie Wasm, obtenu : %v", err)
+		if err == nil || !strings.Contains(err.Error(), "WASM output decoding") {
+			t.Errorf("expected WASM output decoding error, got: %v", err)
 		}
 	})
 }
@@ -167,7 +167,7 @@ func TestRunTransformErrors(t *testing.T) {
 func TestRunTransformWithExamplePlugin(t *testing.T) {
 	wasmPath := filepath.Join("..", "..", "examples", "plugins", "mask.wasm")
 	if _, err := os.Stat(wasmPath); os.IsNotExist(err) {
-		t.Skip("plugin examples/plugins/mask.wasm absent : test Wasm ignoré")
+		t.Skip("missing plugin examples/plugins/mask.wasm: Wasm test ignored")
 	}
 
 	ctx := context.Background()
@@ -181,13 +181,13 @@ func TestRunTransformWithExamplePlugin(t *testing.T) {
 
 	res, err := RunTransform(ctx, wasmPath, items, params)
 	if err != nil {
-		t.Fatalf("échec exécution du plugin mask.wasm : %v", err)
+		t.Fatalf("execution of the mask.wasm plugin failed: %v", err)
 	}
 
 	if len(res) != 1 || res[0]["email"] != "[MASKED]" {
-		t.Errorf("attendu email '[MASKED]', obtenu : %+v", res)
+		t.Errorf("expected email '[MASKED]', got: %+v", res)
 	}
 	if res[0]["name"] != "Alice" {
-		t.Errorf("le champ 'name' n'aurait pas dû être modifié : %+v", res[0])
+		t.Errorf("the 'name' field should not have been modified.: %+v", res[0])
 	}
 }

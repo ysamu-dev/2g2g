@@ -18,40 +18,40 @@ func (mockCodec) Serialize(items []store.Item) ([]byte, error) {
 
 func TestRegistrySupportedAndCustomCodec(t *testing.T) {
 	if !IsSupported(".json") || !IsSupported(".yaml") || !IsSupported(".YML") {
-		t.Error("les extensions natives .json, .yaml et .yml devraient être supportées")
+		t.Error("native .json, .yaml, and .yml extensions should be supported")
 	}
 
 	if IsSupported(".unknown") {
-		t.Error("l'extension .unknown ne devrait pas être supportée")
+		t.Error("the .unknown extension should not be supported.")
 	}
 
 	// Enregistrement d'un codec personnalisé
 	Register(mockCodec{}, ".mock")
 	if !IsSupported(".MOCK") {
-		t.Error("l'extension enregistrée .mock devrait être détectée sans tenir compte de la casse")
+		t.Error("the registered .mock extension should be detected in a case-insensitive manner.")
 	}
 
 	items, err := Parse(".mock", []byte("hello"))
 	if err != nil || len(items) != 1 || items[0]["raw"] != "hello" {
-		t.Fatalf("échec Parse avec codec custom : %v, %+v", err, items)
+		t.Fatalf("parse failure with custom codec: %v, %+v", err, items)
 	}
 
 	out, err := Serialize(".mock", items)
 	if err != nil || string(out) != "mock_out" {
-		t.Fatalf("échec Serialize avec codec custom : %v, %s", err, string(out))
+		t.Fatalf("serialization failure with custom codec: %v, %s", err, string(out))
 	}
 }
 
 func TestRegistryErrorsAndExt(t *testing.T) {
 	if Ext("data/users.YAML") != ".YAML" {
-		t.Errorf("extension inattendue : %s", Ext("data/users.YAML"))
+		t.Errorf("unexpected extension: %s", Ext("data/users.YAML"))
 	}
 
 	if _, err := Parse(".xml", []byte("<root/>")); err == nil {
-		t.Error("une erreur était attendue pour Parse sur un format non supporté")
+		t.Error("an error was expected for Parse when encountering an unsupported format")
 	}
 
 	if _, err := Serialize(".xml", nil); err == nil {
-		t.Error("une erreur était attendue pour Serialize sur un format non supporté")
+		t.Error("an error was expected for Serialize on an unsupported format")
 	}
 }

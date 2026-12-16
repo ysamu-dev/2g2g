@@ -29,7 +29,7 @@ func RunTransform(ctx context.Context, wasmPath string, items []store.Item, para
 
 	plugin, err := extism.NewPlugin(ctx, manifest, config, []extism.HostFunction{})
 	if err != nil {
-		return nil, fmt.Errorf("chargement plugin Wasm (%s): %w", wasmPath, err)
+		return nil, fmt.Errorf("loading Wasm plugin (%s): %w", wasmPath, err)
 	}
 	defer plugin.Close(ctx)
 
@@ -42,19 +42,19 @@ func RunTransform(ctx context.Context, wasmPath string, items []store.Item, para
 		Params: params,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("encodage entrée Wasm: %w", err)
+		return nil, fmt.Errorf("WASM input encoding: %w", err)
 	}
 
 	// Appel de la fonction exportée "transform"
 	exitCode, outBytes, err := plugin.Call("transform", payload)
 	if err != nil {
-		return nil, fmt.Errorf("exécution plugin Wasm (%s, code %d): %w", wasmPath, exitCode, err)
+		return nil, fmt.Errorf("WASM plugin execution (%s, code %d): %w", wasmPath, exitCode, err)
 	}
 
 	// Décodage de la sortie JSON vers []store.Item
 	var result []store.Item
 	if err := json.Unmarshal(outBytes, &result); err != nil {
-		return nil, fmt.Errorf("décodage sortie Wasm (%s): %w", wasmPath, err)
+		return nil, fmt.Errorf("WASM output decoding (%s): %w", wasmPath, err)
 	}
 
 	return result, nil

@@ -43,7 +43,7 @@ type StepConfig struct {
 func Load(path string) (*Config, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return nil, fmt.Errorf("lecture impossible (%s): %w", path, err)
+		return nil, fmt.Errorf("unable to read (%s): %w", path, err)
 	}
 
 	// 1. Expansion des variables d'environnement (${VAR})
@@ -57,7 +57,7 @@ func Load(path string) (*Config, error) {
 	// 3. Décodage vers la structure Config
 	var cfg Config
 	if err := yamlUnmarshal(expanded, &cfg); err != nil {
-		return nil, fmt.Errorf("décodage YAML impossible: %w", err)
+		return nil, fmt.Errorf("YAML decoding impossible: %w", err)
 	}
 
 	// 4. Application des valeurs par défaut
@@ -80,26 +80,26 @@ func Load(path string) (*Config, error) {
 func ValidateSchema(rawYAML []byte) error {
 	var doc any
 	if err := yaml.Unmarshal(rawYAML, &doc); err != nil {
-		return fmt.Errorf("syntaxe YAML invalide : %w", err)
+		return fmt.Errorf("invalid YAML syntax: %w", err)
 	}
 
 	schemaDoc, err := jsonUnmarshal(bytes.NewReader(schemaBytes))
 	if err != nil {
-		return fmt.Errorf("erreur interne de lecture du schéma : %w", err)
+		return fmt.Errorf("internal error reading the schema: %w", err)
 	}
 
 	c := jsonschema.NewCompiler()
 	if err := c.AddResource(schemaURL, schemaDoc); err != nil {
-		return fmt.Errorf("erreur ajout ressource schéma : %w", err)
+		return fmt.Errorf("error adding resource to schema: %w", err)
 	}
 
 	sch, err := c.Compile(schemaURL)
 	if err != nil {
-		return fmt.Errorf("erreur compilation schéma : %w", err)
+		return fmt.Errorf("schema compilation error: %w", err)
 	}
 
 	if err := sch.Validate(doc); err != nil {
-		return fmt.Errorf("validation du schéma échouée :\n%w", err)
+		return fmt.Errorf("schema validation failed:\n%w", err)
 	}
 
 	return nil
@@ -109,20 +109,20 @@ func ValidateSchema(rawYAML []byte) error {
 func validateSemantics(cfg *Config) error {
 	if cfg.To.Template != "" {
 		if _, err := os.Stat(cfg.To.Template); err != nil {
-			return fmt.Errorf("fichier template introuvable (%s): %w", cfg.To.Template, err)
+			return fmt.Errorf("template file not found (%s): %w", cfg.To.Template, err)
 		}
 	}
 
 	if strings.HasSuffix(cfg.To.Aggregate, ".wasm") {
 		if _, err := os.Stat(cfg.To.Aggregate); err != nil {
-			return fmt.Errorf("plugin d'agrégation introuvable (%s): %w", cfg.To.Aggregate, err)
+			return fmt.Errorf("aggregation plugin not found (%s): %w", cfg.To.Aggregate, err)
 		}
 	}
 
 	for _, step := range cfg.To.Pipeline {
 		if strings.HasSuffix(step.Action, ".wasm") {
 			if _, err := os.Stat(step.Action); err != nil {
-				return fmt.Errorf("plugin Wasm introuvable (%s): %w", step.Action, err)
+				return fmt.Errorf("WASM plugin not found (%s): %w", step.Action, err)
 			}
 		}
 	}

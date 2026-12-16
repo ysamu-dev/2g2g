@@ -85,7 +85,7 @@ func Run(cfg *config.Config, opts Options) error {
 		}
 		items, err = action.Execute(ctx, step.Action, items, step.Params)
 		if err != nil {
-			return fmt.Errorf("étape '%s': %w", step.Action, err)
+			return fmt.Errorf("step '%s': %w", step.Action, err)
 		}
 	}
 	_ = st.Replace(items)
@@ -98,7 +98,7 @@ func Run(cfg *config.Config, opts Options) error {
 
 	if opts.DryRun {
 		if opts.Verbose {
-			fmt.Fprintf(os.Stderr, "[Dry-Run] %d fichiers sources -> %d items\n", len(files), len(items))
+			fmt.Fprintf(os.Stderr, "[Dry-Run] %d source files -> %d items\n", len(files), len(items))
 		}
 		os.Stdout.Write(outBytes)
 		if len(outBytes) > 0 && outBytes[len(outBytes)-1] != '\n' {
@@ -112,7 +112,7 @@ func Run(cfg *config.Config, opts Options) error {
 	}
 
 	if opts.Verbose {
-		fmt.Fprintln(os.Stderr, "[Get2Go] Sérialisation et écriture...")
+		fmt.Fprintln(os.Stderr, "[Get2Go] Serialization and writing...")
 	}
 	return os.WriteFile(cfg.To.File, outBytes, 0o644)
 }
@@ -122,7 +122,7 @@ func resolveFiles(patterns []string) ([]string, error) {
 	for _, p := range patterns {
 		matches, err := doublestar.FilepathGlob(p)
 		if err != nil {
-			return nil, fmt.Errorf("pattern glob invalide '%s': %w", p, err)
+			return nil, fmt.Errorf("invalid glob pattern '%s': %w", p, err)
 		}
 		matched = append(matched, matches...)
 	}

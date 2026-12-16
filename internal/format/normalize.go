@@ -14,14 +14,15 @@ func normalize(data any) ([]store.Item, error) {
 		for _, elem := range v {
 			m, ok := elem.(map[string]any)
 			if !ok {
-				return nil, fmt.Errorf("élément de liste invalide: objet attendu")
+				return nil, fmt.Errorf("invalid list item: expected object")
 			}
 			res = append(res, store.Item(m))
 		}
 		return res, nil
 	case map[string]any:
-		return []store.Item{store.Item(v)}, nil
+		//return []store.Item{store.Item(v)}, nil
+		return []store.Item{v}, nil
 	default:
-		return nil, fmt.Errorf("structure racine non supportée (objet ou liste attendu)")
+		return nil, fmt.Errorf("unsupported root structure (object or list expected)")
 	}
 }

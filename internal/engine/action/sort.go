@@ -17,7 +17,7 @@ func sortItems(_ context.Context, items []store.Item, params map[string]any) ([]
 	field, _ := params["field"].(string)
 	order, _ := params["order"].(string)
 	if field == "" {
-		return nil, fmt.Errorf("le paramètre 'field' est requis pour sort")
+		return nil, fmt.Errorf("the 'field' parameter is required for sort")
 	}
 
 	sort.SliceStable(items, func(i, j int) bool {
