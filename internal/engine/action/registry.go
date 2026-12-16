@@ -32,7 +32,7 @@ func Execute(ctx context.Context, actionName string, items []store.Item, params 
 
 	fn, exists := registry[actionName]
 	if !exists {
-		return nil, fmt.Errorf("action inconnue: %s", actionName)
+		return nil, fmt.Errorf("unknown action: %s", actionName)
 	}
 
 	return fn(ctx, items, params)

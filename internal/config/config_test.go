@@ -29,17 +29,17 @@ to:
 
 	cfg, err := Load(cfgPath)
 	if err != nil {
-		t.Fatalf("attendu config valide, erreur obtenue : %v", err)
+		t.Fatalf("expected valid config, error got: %v", err)
 	}
 
 	if cfg.OnError != "strict" {
-		t.Errorf("on_error par défaut attendu 'strict', obtenu '%s'", cfg.OnError)
+		t.Errorf("on_error by default expected 'strict', got '%s'", cfg.OnError)
 	}
 	if cfg.To.Aggregate != "append" {
-		t.Errorf("aggregate par défaut attendu 'append', obtenu '%s'", cfg.To.Aggregate)
+		t.Errorf("aggregate by default expected 'append', got '%s'", cfg.To.Aggregate)
 	}
 	if cfg.To.File != "custom_out/result.json" {
-		t.Errorf("expansion env échouée, obtenu '%s'", cfg.To.File)
+		t.Errorf("env expansion failed, got '%s'", cfg.To.File)
 	}
 }
 
@@ -80,36 +80,36 @@ to:
 
 	cfg, err := Load(cfgPath)
 	if err != nil {
-		t.Fatalf("attendu config valide avec fichiers externes existants, erreur : %v", err)
+		t.Fatalf("expected valid configuration with existing external files, error: %v", err)
 	}
 
 	if cfg.OnError != "tolerant" {
-		t.Errorf("attendu on_error 'tolerant', obtenu '%s'", cfg.OnError)
+		t.Errorf("expected on_error 'tolerant', got '%s'", cfg.OnError)
 	}
 	if cfg.To.Aggregate != filepath.ToSlash(aggWasmPath) {
-		t.Errorf("attendu aggregate '%s', obtenu '%s'", filepath.ToSlash(aggWasmPath), cfg.To.Aggregate)
+		t.Errorf("expected aggregate '%s', got '%s'", filepath.ToSlash(aggWasmPath), cfg.To.Aggregate)
 	}
 }
 
 func TestLoadErrors(t *testing.T) {
 	tmpDir := t.TempDir()
 
-	t.Run("fichier introuvable", func(t *testing.T) {
-		_, err := Load(filepath.Join(tmpDir, "inexistant.yaml"))
-		if err == nil || !strings.Contains(err.Error(), "lecture impossible") {
-			t.Errorf("attendu erreur de lecture, obtenu : %v", err)
+	t.Run("file not found", func(t *testing.T) {
+		_, err := Load(filepath.Join(tmpDir, "not_found.yaml"))
+		if err == nil || !strings.Contains(err.Error(), "unable to read") {
+			t.Errorf("expected read error, got: %v", err)
 		}
 	})
 
-	t.Run("syntaxe YAML invalide", func(t *testing.T) {
+	t.Run("invalid YAML syntax", func(t *testing.T) {
 		badPath := filepath.Join(tmpDir, "bad.yaml")
 		if err := os.WriteFile(badPath, []byte("from: [unclosed"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 
 		_, err := Load(badPath)
-		if err == nil || !strings.Contains(err.Error(), "syntaxe YAML invalide") {
-			t.Errorf("attendu erreur de syntaxe YAML, obtenu : %v", err)
+		if err == nil || !strings.Contains(err.Error(), "invalid YAML syntax") {
+			t.Errorf("expected YAML syntax error, got: %v", err)
 		}
 	})
 
@@ -119,35 +119,35 @@ func TestLoadErrors(t *testing.T) {
 		errContains string
 	}{
 		{
-			name: "template introuvable",
+			name: "template not found",
 			yaml: `
 from: ["a.json"]
 to:
   file: "out.json"
-  template: "/chemin/inexistant/template.tmpl"
+  template: "/path/not_found/template.tmpl"
 `,
-			errContains: "fichier template introuvable",
+			errContains: "template file not found",
 		},
 		{
-			name: "plugin aggregate introuvable",
+			name: "plugin aggregate not found",
 			yaml: `
 from: ["a.json"]
 to:
   file: "out.json"
-  aggregate: "/chemin/inexistant/agg.wasm"
+  aggregate: "/path/not_found/agg.wasm"
 `,
-			errContains: "plugin d'agrégation introuvable",
+			errContains: "aggregation plugin not found",
 		},
 		{
-			name: "plugin pipeline introuvable",
+			name: "plugin pipeline not found",
 			yaml: `
 from: ["a.json"]
 to:
   file: "out.json"
   pipeline:
-    - action: "/chemin/inexistant/mask.wasm"
+    - action: "/path/not_found/mask.wasm"
 `,
-			errContains: "plugin Wasm introuvable",
+			errContains: "WASM plugin not found",
 		},
 	}
 
@@ -160,10 +160,10 @@ to:
 
 			_, err := Load(p)
 			if err == nil {
-				t.Fatalf("attendu une erreur sémantique pour '%s', obtenu nil", tc.name)
+				t.Fatalf("expected a semantic error for '%s', got nil", tc.name)
 			}
 			if !strings.Contains(err.Error(), tc.errContains) {
-				t.Errorf("attendu erreur contenant %q, obtenu : %v", tc.errContains, err)
+				t.Errorf("expected containing error %q, got : %v", tc.errContains, err)
 			}
 		})
 	}
@@ -175,27 +175,27 @@ func TestValidateSchemaErrors(t *testing.T) {
 		yaml string
 	}{
 		{
-			name: "YAML mal formé - crochet non fermé",
+			name: "Malformed YAML - unclosed bracket",
 			yaml: "from: [a.json\nto:\n  file: out.json\n",
 		},
 		{
-			name: "YAML mal formé - tabulation interdite",
+			name: "Malformed YAML - tabulation prohibited",
 			yaml: "from:\n\t- a.json\nto:\n  file: out.json\n",
 		},
 		{
-			name: "YAML mal formé - indentation incohérente",
+			name: "Malformed YAML - inconsistent indentation",
 			yaml: "from:\n  - a.json\n to:\n  file: out.json\n",
 		},
 		{
-			name: "champ from manquant",
+			name: "missing from field",
 			yaml: "to:\n  file: out.json\n",
 		},
 		{
-			name: "valeur on_error invalide",
+			name: "invalid on_error value",
 			yaml: "on_error: ignore\nfrom: [a.json]\nto:\n  file: out.json\n",
 		},
 		{
-			name: "action sort sans paramètre field",
+			name: "sort action with no field parameter",
 			yaml: "from: [a.json]\nto:\n  file: out.json\n  pipeline:\n    - action: sort\n      params:\n        order: asc\n",
 		},
 	}
@@ -203,9 +203,24 @@ func TestValidateSchemaErrors(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			if err := ValidateSchema([]byte(tc.yaml)); err == nil {
-				t.Errorf("une erreur était attendue pour le cas '%s'", tc.name)
+				t.Errorf("an error was expected for the case '%s'", tc.name)
 			}
 		})
+	}
+}
+
+func TestValidateSchemaViolation(t *testing.T) {
+	invalidStructureYAML := []byte(`
+on_error: "forbidden_value"
+from:
+  - "data.json"
+to:
+  file: "out.json"
+`)
+
+	err := ValidateSchema(invalidStructureYAML)
+	if err == nil || !strings.Contains(err.Error(), "schema validation failed") {
+		t.Errorf("expected schema validation error, got: %v", err)
 	}
 }
 
@@ -216,15 +231,15 @@ func TestInternalSchemaAndUnmarshalErrors(t *testing.T) {
 	origSchema := schemaBytes
 	t.Cleanup(func() { schemaBytes = origSchema })
 
-	t.Run("erreur lecture JSON du schéma", func(t *testing.T) {
+	t.Run("error reading JSON schema", func(t *testing.T) {
 		schemaBytes = []byte("{invalid-json")
 		err := ValidateSchema(validYAML)
-		if err == nil || !strings.Contains(err.Error(), "erreur interne de lecture du schéma") {
-			t.Errorf("attendu erreur lecture schéma, obtenu : %v", err)
+		if err == nil || !strings.Contains(err.Error(), "internal error reading the schema") {
+			t.Errorf("expected error reading schema, got: %v", err)
 		}
 	})
 
-	t.Run("erreur ajout ressource schéma", func(t *testing.T) {
+	t.Run("error adding resource to schema", func(t *testing.T) {
 		schemaBytes = origSchema
 		origURL := schemaURL
 		t.Cleanup(func() { schemaURL = origURL })
@@ -233,21 +248,21 @@ func TestInternalSchemaAndUnmarshalErrors(t *testing.T) {
 		schemaURL = "http://[::1]:namedport"
 
 		err := ValidateSchema(validYAML)
-		if err == nil || !strings.Contains(err.Error(), "erreur ajout ressource schéma") {
-			t.Errorf("attendu erreur ajout ressource schéma, obtenu : %v", err)
+		if err == nil || !strings.Contains(err.Error(), "error adding resource to schema") {
+			t.Errorf("expected error adding resource to schema, got: %v", err)
 		}
 	})
 
-	t.Run("erreur compilation schéma", func(t *testing.T) {
+	t.Run("schema compilation error", func(t *testing.T) {
 		// Une référence $ref introuvable fait échouer c.Compile
-		schemaBytes = []byte(`{"$ref": "#/definitions/Introuvable"}`)
+		schemaBytes = []byte(`{"$ref": "#/definitions/Not_found"}`)
 		err := ValidateSchema(validYAML)
-		if err == nil || !strings.Contains(err.Error(), "erreur compilation schéma") {
-			t.Errorf("attendu erreur compilation schéma, obtenu : %v", err)
+		if err == nil || !strings.Contains(err.Error(), "schema compilation error") {
+			t.Errorf("expected schema compilation error, got: %v", err)
 		}
 	})
 
-	t.Run("erreur décodage YAML vers struct Config", func(t *testing.T) {
+	t.Run("error decoding YAML into Config struct", func(t *testing.T) {
 		schemaBytes = origSchema
 		cfgPath := filepath.Join(t.TempDir(), "valid.yaml")
 		if err := os.WriteFile(cfgPath, validYAML, 0o644); err != nil {
@@ -258,12 +273,12 @@ func TestInternalSchemaAndUnmarshalErrors(t *testing.T) {
 		t.Cleanup(func() { yamlUnmarshal = origYAMLUnmarshal })
 
 		yamlUnmarshal = func(in []byte, out any) error {
-			return fmt.Errorf("erreur simulée unmarshal")
+			return fmt.Errorf("simulated unmarshal error")
 		}
 
 		_, err := Load(cfgPath)
-		if err == nil || !strings.Contains(err.Error(), "décodage YAML impossible") {
-			t.Errorf("attendu erreur décodage YAML, obtenu : %v", err)
+		if err == nil || !strings.Contains(err.Error(), "YAML decoding impossible") {
+			t.Errorf("expected YAML decoding error, got : %v", err)
 		}
 	})
 }

@@ -30,6 +30,6 @@ func TestMainVersionFlag(t *testing.T) {
 
 	out := string(buf[:n])
 	if !strings.Contains(out, "2g2g version") {
-		t.Errorf("sortie --version inattendue : %q", out)
+		t.Errorf("output --version unexpected : %q", out)
 	}
 }

@@ -33,7 +33,7 @@ func IsSupported(ext string) bool {
 func Parse(ext string, raw []byte) ([]store.Item, error) {
 	codec, ok := registry[strings.ToLower(ext)]
 	if !ok {
-		return nil, fmt.Errorf("format d'entrée non supporté: %s", ext)
+		return nil, fmt.Errorf("unsupported input format: %s", ext)
 	}
 	return codec.Parse(raw)
 }
@@ -42,7 +42,7 @@ func Parse(ext string, raw []byte) ([]store.Item, error) {
 func Serialize(ext string, items []store.Item) ([]byte, error) {
 	codec, ok := registry[strings.ToLower(ext)]
 	if !ok {
-		return nil, fmt.Errorf("format de sortie non supporté: %s", ext)
+		return nil, fmt.Errorf("unsupported output format: %s", ext)
 	}
 	return codec.Serialize(items)
 }
