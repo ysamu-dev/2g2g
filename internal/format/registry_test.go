@@ -19,13 +19,18 @@ func (mockCodec) Serialize(items []store.Item) ([]byte, error) {
 
 func TestRegistrySupportedAndCustomCodec(t *testing.T) {
 	// Vérifie la liste triée des extensions natives enregistrées par défaut
-	expectedDefault := []string{".json", ".yaml", ".yml"}
+	expectedDefault := []string{".csv", ".json", ".jsonl", ".ndjson", ".toml", ".xml", ".yaml", ".yml"}
 	if got := SupportedExtensions(); !slices.Equal(got, expectedDefault) {
 		t.Errorf("SupportedExtensions() expected %v, got %v", expectedDefault, got)
 	}
 
-	if !IsSupported(".json") || !IsSupported(".yaml") || !IsSupported(".YML") {
-		t.Error("native .json, .yaml, and .yml extensions should be supported")
+	for _, ext := range expectedDefault {
+		if !IsSupported(ext) {
+			t.Errorf("native %q extension should be supported", ext)
+		}
+	}
+	if !IsSupported(".YML") {
+		t.Error(".YML extension should be supported in a case-insensitive manner")
 	}
 
 	if IsSupported(".unknown") {
@@ -56,11 +61,11 @@ func TestRegistryErrorsAndExt(t *testing.T) {
 		t.Errorf("unexpected extension: %s", Ext("data/users.YAML"))
 	}
 
-	if _, err := Parse(".xml", []byte("<root/>")); err == nil {
+	if _, err := Parse(".unknown", []byte("raw")); err == nil {
 		t.Error("an error was expected for Parse when encountering an unsupported format")
 	}
 
-	if _, err := Serialize(".xml", nil); err == nil {
+	if _, err := Serialize(".unknown", nil); err == nil {
 		t.Error("an error was expected for Serialize on an unsupported format")
 	}
 }
