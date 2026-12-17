@@ -1,6 +1,7 @@
 package format
 
 import (
+	"slices"
 	"testing"
 
 	"2g2g/internal/store"
@@ -17,6 +18,12 @@ func (mockCodec) Serialize(items []store.Item) ([]byte, error) {
 }
 
 func TestRegistrySupportedAndCustomCodec(t *testing.T) {
+	// Vérifie la liste triée des extensions natives enregistrées par défaut
+	expectedDefault := []string{".json", ".yaml", ".yml"}
+	if got := SupportedExtensions(); !slices.Equal(got, expectedDefault) {
+		t.Errorf("SupportedExtensions() expected %v, got %v", expectedDefault, got)
+	}
+
 	if !IsSupported(".json") || !IsSupported(".yaml") || !IsSupported(".YML") {
 		t.Error("native .json, .yaml, and .yml extensions should be supported")
 	}
@@ -25,8 +32,10 @@ func TestRegistrySupportedAndCustomCodec(t *testing.T) {
 		t.Error("the .unknown extension should not be supported.")
 	}
 
-	// Enregistrement d'un codec personnalisé
+	// Enregistrement d'un codec personnalisé (nettoyé en fin de test)
 	Register(mockCodec{}, ".mock")
+	t.Cleanup(func() { delete(registry, ".mock") })
+
 	if !IsSupported(".MOCK") {
 		t.Error("the registered .mock extension should be detected in a case-insensitive manner.")
 	}

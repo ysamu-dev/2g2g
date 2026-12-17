@@ -144,14 +144,14 @@ func TestRunTransformErrors(t *testing.T) {
 		}
 	})
 
-	t.Run("erreur exécution fonction transform manquante", func(t *testing.T) {
+	t.Run("execution error: missing 'transform' function", func(t *testing.T) {
 		_, err := RunTransform(ctx, emptyWasmPath, items, nil)
 		if err == nil || !strings.Contains(err.Error(), "WASM plugin execution") {
-			t.Errorf("attendu erreur d'exécution Wasm, obtenu : %v", err)
+			t.Errorf("expected Wasm runtime error, got: %v", err)
 		}
 	})
 
-	t.Run("erreur décodage sortie JSON invalide du plugin", func(t *testing.T) {
+	t.Run("decoding error: invalid JSON output from the plugin", func(t *testing.T) {
 		invalidOutWasm := filepath.Join(tmpDir, "invalid_out.wasm")
 		if err := os.WriteFile(invalidOutWasm, buildExtismMockWasm("{not-valid-json"), 0o644); err != nil {
 			t.Fatal(err)
