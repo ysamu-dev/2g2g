@@ -117,25 +117,30 @@ to:
 
 Le fichier de configuration supporte l'injection dynamique des variables d'environnement via la syntaxe **`${VAR}`** (ex: `file: "output/report_${ENV}.json"`).
 
+### Formats de fichiers supportés nativement
+En entrée (`from`) comme en sortie (`to.file`), **2g2g** détecte automatiquement le codec selon l'extension :
+**`.json`**, **`.yaml`**, **`.yml`**, **`.jsonl`**, **`.ndjson`**, **`.csv`**, **`.toml`**, **`.xml`**.
+
 ### Structure générale
 
 | Clé | Obligatoire | Défaut | Description |
 | :--- | :--- | :--- | :--- |
 | `on_error` | Non | `"strict"` | `"strict"` arrête immédiatement l'exécution à la première erreur ; `"tolerant"` ignore l'élément fautif avec un avertissement. |
 | `dead_letter_file` | Non | — | Chemin d'un fichier `.jsonl` enregistrant les enregistrements rejetés en mode `"tolerant"`. |
-| `from` | **Oui** | — | Liste de chemins de fichiers ou de patterns *glob* récursifs (`**/*.json`, `data/*.yaml`). |
+| `from` | **Oui** | — | Liste de chemins de fichiers ou de patterns *glob* récursifs (`**/*.json`, `data/*.csv`). |
 | `to.file` | **Oui** | — | Chemin du fichier cible unique généré. |
 | `to.aggregate` | Non | `"append"` | Stratégie de fusion des sources : `"append"`, `"merge"`, `"upsert"` ou chemin vers un plugin `.wasm`. |
-| `to.template` | Non | — | Chemin vers un fichier template Go (`text/template`) pour formater la sortie. |
+| `to.template` | Non | — | Chemin vers un fichier template Go (`text/template`) pour formater la sortie *(planifié v1.2.0)*. |
 | `to.pipeline` | Non | `[]` | Liste ordonnée d'étapes de transformation (`action` + `params`). |
 
 ### Actions natives du pipeline (`to.pipeline`)
 
 | Action | Statut | Paramètres (`params`) | Exemple |
 | :--- | :--- | :--- | :--- |
-| **`sort`** | Disponible | `field` *(requis)*, `order` (`"asc"` ou `"desc"`) | `field: "name", order: "asc"` |
-| **`filter`** | Planifié | `where` *(expression booléenne `expr`)* | `where: 'age >= 18 && active == true'` |
-| **`compute`** | Planifié | `fields` *(map clé → formule `expr`)* | `total_ttc: "price * 1.2"` |
+| **`sort`** | Disponible | `field` **ou** `expression` *(requis)*, `order` (`"asc"` ou `"desc"`) | `expression: "price * qty", order: "desc"` |
+| **`filter`** | Disponible | `condition` *(expression booléenne `expr` requise)* | `condition: "age >= 18 && active == true"` |
+| **`compute`** | Disponible | `field` *(requis)*, `expression` *(formule `expr` requise)* | `field: "total_ttc", expression: "price * 1.2"` |
+| **`dedup`** | Disponible | `field` **ou** `fields` *(requis)*, `keep` (`"first"` ou `"last"`) | `field: "email", keep: "last"` |
 | **`*.wasm`** | Disponible | Libres *(transmis en JSON au plugin)* | `action: "./plugins/mask.wasm"` |
 
 ---
@@ -149,6 +154,12 @@ Le fichier de configuration supporte l'injection dynamique des variables d'envir
 
 # Afficher la version du binaire
 2g2g --version
+
+# Lister les formats, actions natives, exemples YAML et opérateurs expr supportés
+2g2g list
+2g2g list formats
+2g2g list actions
+2g2g list expressions
 
 # Valider un fichier de configuration (silencieux si valide, exit 0)
 2g2g validate config.yaml
@@ -222,7 +233,7 @@ Pour éviter tout dépassement de mémoire (*OOM Kill*) dans des conteneurs ou p
 ## 🗺️ Feuille de route
 
 * [x] **Socle Core (`v1.0.0`) :** CLI Cobra (`run`, `validate`, `completion`, `--version`), codecs JSON & YAML par registre, validation JSON Schema embarquée, moniteur RAM 5×, action `sort` par registre et exécution de plugins WebAssembly via Extism.
-* [ ] **Expressions & Nouveaux Formats (`v1.1.0`) :** Intégration de `expr-lang/expr` (`filter`, `compute`, `sort` dynamique) et support natif CSV, TOML, XML et JSONL.
+* [x] **Expressions & Nouveaux Formats (`v1.1.0`) :** Intégration de `expr-lang/expr` (`filter`, `compute`, `sort` dynamique) et support natif CSV, TOML, XML et JSONL.
 * [ ] **Templating de sortie (`v1.2.0`) :** Rendu personnalisé via fichier ou chaîne inline (`to.template` et `--to-template`), syntaxe simplifiée par élément (`text/template` + fonctions Sprig sécurisées) et support global `{{ range . }}`.
 * [ ] **Scalabilité & Templating (`v2.0.0`) :** `TempFileStore` en streaming MessagePack, commande `2g2g inspect`, journal des rejets (`dead_letter_file`), agrégations `merge` / `upsert`.
 
