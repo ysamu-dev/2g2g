@@ -2,7 +2,7 @@
 on_error: "strict"
 
 from:
-  - "examples/*.json"
+  - "examples/users*.json"
   - "examples/*.yaml"
 
 to:
