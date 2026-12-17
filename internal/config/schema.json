@@ -70,7 +70,7 @@
         "action": {
           "type": "string",
           "minLength": 1,
-          "description": "Nom d'une action native (ex: 'sort', 'filter', 'compute') ou chemin vers un fichier .wasm."
+          "description": "Nom d'une action native (ex: 'sort', 'filter', 'compute', 'dedup') ou chemin vers un fichier .wasm."
         },
         "params": {
           "type": "object",
@@ -127,6 +127,32 @@
                 "properties": {
                   "field": { "type": "string", "minLength": 1 },
                   "expression": { "type": "string", "minLength": 1 }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": { "action": { "const": "dedup" } }
+          },
+          "then": {
+            "required": ["params"],
+            "properties": {
+              "params": {
+                "type": "object",
+                "anyOf": [
+                  { "required": ["field"] },
+                  { "required": ["fields"] }
+                ],
+                "properties": {
+                  "field": { "type": "string", "minLength": 1 },
+                  "fields": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": { "type": "string", "minLength": 1 }
+                  },
+                  "keep": { "type": "string", "enum": ["first", "last"], "default": "first" }
                 }
               }
             }

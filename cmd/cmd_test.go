@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -51,8 +52,14 @@ func TestValidateCommand(t *testing.T) {
 	resetFlags(t)
 	tmpDir := t.TempDir()
 
+	srcFile := filepath.Join(tmpDir, "a.json")
+	if err := os.WriteFile(srcFile, []byte(`[]`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
 	validCfg := filepath.Join(tmpDir, "valid.yaml")
-	if err := os.WriteFile(validCfg, []byte("from: [a.json]\nto:\n  file: out.json\n"), 0o644); err != nil {
+	validContent := fmt.Sprintf("from:\n  - \"%s\"\nto:\n  file: out.json\n", filepath.ToSlash(srcFile))
+	if err := os.WriteFile(validCfg, []byte(validContent), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -102,8 +109,13 @@ func TestRunCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	corruptedSrc := filepath.Join(tmpDir, "corrupted.json")
+	if err := os.WriteFile(corruptedSrc, []byte(`{invalid-json`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
 	validCfg := filepath.Join(tmpDir, "run_valid.yaml")
-	yamlValid := "from:\n  - \"" + filepath.ToSlash(srcFile) + "\"\nto:\n  file: \"" + filepath.ToSlash(outFile) + "\"\n"
+	yamlValid := fmt.Sprintf("from:\n  - \"%s\"\nto:\n  file: \"%s\"\n", filepath.ToSlash(srcFile), filepath.ToSlash(outFile))
 	if err := os.WriteFile(validCfg, []byte(yamlValid), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -113,9 +125,9 @@ func TestRunCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Config valide au niveau schéma mais avec un glob invalide qui échoue dans engine.Run
+	// Config valide sémantiquement mais dont le fichier source JSON est corrompu -> échoue dans engine.Run (code 1)
 	engineFailCfg := filepath.Join(tmpDir, "run_engine_fail.yaml")
-	yamlEngineFail := "from:\n  - \"[unclosed-glob\"\nto:\n  file: \"" + filepath.ToSlash(outFile) + "\"\n"
+	yamlEngineFail := fmt.Sprintf("from:\n  - \"%s\"\nto:\n  file: \"%s\"\n", filepath.ToSlash(corruptedSrc), filepath.ToSlash(outFile))
 	if err := os.WriteFile(engineFailCfg, []byte(yamlEngineFail), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -175,8 +187,12 @@ func TestExecuteSubprocess(t *testing.T) {
 	}
 
 	tmpDir := t.TempDir()
+	srcFile := filepath.Join(tmpDir, "a.json")
+	_ = os.WriteFile(srcFile, []byte(`[]`), 0o644)
+
 	validCfg := filepath.Join(tmpDir, "valid.yaml")
-	_ = os.WriteFile(validCfg, []byte("from: [a.json]\nto:\n  file: out.json\n"), 0o644)
+	validContent := fmt.Sprintf("from:\n  - \"%s\"\nto:\n  file: out.json\n", filepath.ToSlash(srcFile))
+	_ = os.WriteFile(validCfg, []byte(validContent), 0o644)
 
 	runSubprocess := func(cliArgs ...string) (int, string, string) {
 		cmd := exec.Command(os.Args[0], "-test.run=TestExecuteSubprocess")

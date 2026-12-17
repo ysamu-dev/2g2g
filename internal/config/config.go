@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/bmatcuk/doublestar/v4"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"gopkg.in/yaml.v3"
 )
@@ -68,7 +69,7 @@ func Load(path string) (*Config, error) {
 		cfg.To.Aggregate = "append"
 	}
 
-	// 5. Validation sémantique (existence des plugins Wasm et du template)
+	// 5. Validation sémantique (existence des fichiers sources, plugins Wasm et template)
 	if err := validateSemantics(&cfg); err != nil {
 		return nil, err
 	}
@@ -105,8 +106,18 @@ func ValidateSchema(rawYAML []byte) error {
 	return nil
 }
 
-// validateSemantics vérifie que les fichiers externes référencés (plugins .wasm, template) existent bien.
+// validateSemantics vérifie que les fichiers externes référencés (sources, plugins .wasm, template) existent bien.
 func validateSemantics(cfg *Config) error {
+	for _, pattern := range cfg.From {
+		matches, err := doublestar.FilepathGlob(pattern)
+		if err != nil {
+			return fmt.Errorf("invalid source glob pattern (%s): %w", pattern, err)
+		}
+		if len(matches) == 0 {
+			return fmt.Errorf("source file not found (%s)", pattern)
+		}
+	}
+
 	if cfg.To.Template != "" {
 		if _, err := os.Stat(cfg.To.Template); err != nil {
 			return fmt.Errorf("template file not found (%s): %w", cfg.To.Template, err)

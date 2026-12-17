@@ -1,0 +1,39 @@
+# Configuration complète d'un pipeline N-to-1 combinant actions natives et plugin WebAssembly
+on_error: "strict"
+
+from:
+  - "examples/*.json"
+  - "examples/*.yaml"
+
+to:
+  file: "examples/full/output/users_cleaned.json"
+  aggregate: "append"
+  pipeline:
+    # 1. Filtrer uniquement les utilisateurs dont le score est strictement supérieur à 42
+    - action: filter
+      params:
+        condition: "score > 42"
+
+    # 2. Calculer un nouveau champ dynamique via expr
+    - action: compute
+      params:
+        field: "is_100"
+        expression: "score >= 100"
+
+    # 3. Supprimer les doublons sur l'id' (en gardant la dernière occurrence)
+    - action: dedup
+      params:
+        field: "id"
+        keep: "last"
+
+    # 4. Anonymiser les données sensibles via le plugin WebAssembly
+    - action: "./examples/plugins/mask.wasm"
+      params:
+        fields: ["role",]
+        replacement: "[MASKED]"
+
+    # 5. Trier le résultat final par nom (ordre alphabétique)
+    - action: sort
+      params:
+        field: "name"
+        order: "asc"
