@@ -17,7 +17,7 @@ Ce document décrit les choix d'architecture internes, le cycle de vie des donn�
 
 | Composant | Choix Technique | Justification |
 | :--- | :--- | :--- |
-| **Langage Hôte** | **Go 1.23+** | Compilation en binaire natif autonome, gestion fine de la mémoire (`runtime/debug`) et concurrence native. |
+| **Langage Hôte** | **Go 1.26.5+** | Compilation en binaire natif autonome, gestion fine de la mémoire (`runtime/debug`) et concurrence native. |
 | **Interface CLI** | `spf13/cobra` *(sans Viper)* | Structuration claire par sous-commandes (`run`, `validate`, `inspect`), gestion des flags et auto-complétion shell. Viper est écarté car le YAML est un plan d'exécution dynamique. |
 | **Validation Config** | `santhosh-tekuri/jsonschema/v6` | Validation structurelle stricte via un schéma JSON Draft 2020-12 embarqué dans le binaire (`//go:embed`). |
 | **Moteur d'expressions** | `expr-lang/expr` | Compilation en bytecode sécurisée (*sandbox*) pour évaluer des formules de type tableur (`filter`, `compute`) ligne par ligne. |
