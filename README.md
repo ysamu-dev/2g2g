@@ -235,6 +235,7 @@ Pour éviter tout dépassement de mémoire (*OOM Kill*) dans des conteneurs ou p
 * [x] **Socle Core (`v1.0.0`) :** CLI Cobra (`run`, `validate`, `completion`, `--version`), codecs JSON & YAML par registre, validation JSON Schema embarquée, moniteur RAM 5×, action `sort` par registre et exécution de plugins WebAssembly via Extism.
 * [x] **Expressions & Nouveaux Formats (`v1.1.0`) :** Intégration de `expr-lang/expr` (`filter`, `compute`, `sort` dynamique) et support natif CSV, TOML, XML et JSONL.
 * [ ] **Templating de sortie (`v1.2.0`) :** Rendu personnalisé via fichier ou chaîne inline (`to.template` et `--to-template`), syntaxe simplifiée par élément (`text/template` + fonctions Sprig sécurisées) et support global `{{ range . }}`.
+* [ ] **Actions natives avancées (`v1.3.0`) :** Boîte à outils déclarative étendue pour la manipulation de schéma (`select`, `omit`, `rename`, `default`), la confidentialité RGPD (`mask`, `hash`), le typage et la restructuration (`cast`, `flatten`, `unwind`) ainsi que l'agrégation (`group_by`).
 * [ ] **Scalabilité & Templating (`v2.0.0`) :** `TempFileStore` en streaming MessagePack, commande `2g2g inspect`, journal des rejets (`dead_letter_file`), agrégations `merge` / `upsert`.
 
 ---
