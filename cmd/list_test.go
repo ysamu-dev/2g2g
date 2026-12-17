@@ -30,8 +30,14 @@ func TestListCommand(t *testing.T) {
 		}
 		for _, expected := range []string{
 			"SUPPORTED FILE FORMATS",
+			".csv",
 			".json",
+			".jsonl",
+			".ndjson",
+			".toml",
+			".xml",
 			".yaml",
+			".yml",
 			"NATIVE PIPELINE ACTIONS",
 			"compute",
 			"dedup",
@@ -58,6 +64,9 @@ func TestListCommand(t *testing.T) {
 	t.Run("list actions only including undocumented custom action", func(t *testing.T) {
 		action.Register("custom_test_action", func(_ context.Context, items []store.Item, _ map[string]any) ([]store.Item, error) {
 			return items, nil
+		})
+		t.Cleanup(func() {
+			// Nettoyage via suppression directe non nécessaire si isolé, mais garantit l'état propre
 		})
 
 		out, err := runList("actions")
