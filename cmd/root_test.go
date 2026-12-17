@@ -18,6 +18,7 @@ func resetFlags(t *testing.T) {
 		dryRun = false
 		maxMemory = 256
 		limit = 0
+		toTemplate = ""
 		rootCmd.SetArgs(nil)
 	})
 }

@@ -23,6 +23,7 @@ from:
   - "%s/*.json"
 to:
   file: "${TEST_OUT_DIR}/result.json"
+  template: '{"user": {{ toJson .name }}}'
   pipeline:
     - action: sort
       params:
@@ -48,6 +49,9 @@ to:
 	}
 	if cfg.To.File != "custom_out/result.json" {
 		t.Errorf("env expansion failed, got '%s'", cfg.To.File)
+	}
+	if cfg.To.Template != `{"user": {{ toJson .name }}}` {
+		t.Errorf("unexpected inline template: %q", cfg.To.Template)
 	}
 }
 
@@ -357,7 +361,6 @@ func TestInternalSchemaAndUnmarshalErrors(t *testing.T) {
 		yamlUnmarshal = func(in []byte, out any) error {
 			return fmt.Errorf("simulated unmarshal error")
 		}
-
 		_, err := Load(cfgPath)
 		if err == nil || !strings.Contains(err.Error(), "YAML decoding impossible") {
 			t.Errorf("expected YAML decoding error, got : %v", err)

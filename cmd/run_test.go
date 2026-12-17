@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -49,6 +50,54 @@ func TestRunCommand(t *testing.T) {
 		}
 	})
 
+	t.Run("successful execution with --limit and inline --to-template", func(t *testing.T) {
+		resetFlags(t)
+		rootCmd.SetArgs([]string{
+			"run", validCfg,
+			"--dry-run",
+			"--limit", "1",
+			"--to-template", `{"user": {{ toJson .name }}}`,
+		})
+		if err := rootCmd.Execute(); err != nil {
+			t.Fatalf("expected run success with --limit and inline --to-template, got: %v", err)
+		}
+	})
+
+	t.Run("successful execution with --to-template file", func(t *testing.T) {
+		resetFlags(t)
+		tmplFile := filepath.Join(tmpDir, "cli_template.tmpl")
+		if err := os.WriteFile(tmplFile, []byte(`{"cli_user": {{ toJson .name }}}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		rootCmd.SetArgs([]string{
+			"run", validCfg,
+			"--to-template", tmplFile,
+		})
+		if err := rootCmd.Execute(); err != nil {
+			t.Fatalf("expected run success with --to-template file, got: %v", err)
+		}
+
+		got, err := os.ReadFile(outFile)
+		if err != nil {
+			t.Fatalf("expected output file to be written: %v", err)
+		}
+		if !strings.Contains(string(got), `"cli_user": "Alice"`) {
+			t.Errorf("unexpected rendered file content: %q", string(got))
+		}
+	})
+
+	t.Run("negative --limit -> code 2", func(t *testing.T) {
+		resetFlags(t)
+		rootCmd.SetArgs([]string{"run", validCfg, "--limit", "-1"})
+		err := rootCmd.Execute()
+
+		var exitErr *ExitError
+		if !errors.As(err, &exitErr) || exitErr.Code != 2 {
+			t.Errorf("expected ExitError(2) for negative --limit, got: %v", err)
+		}
+	})
+
 	t.Run("missing argument -> code 2", func(t *testing.T) {
 		resetFlags(t)
 		rootCmd.SetArgs([]string{"run"})
@@ -82,22 +131,14 @@ func TestRunCommand(t *testing.T) {
 		}
 	})
 
-	t.Run("successful execution with --limit", func(t *testing.T) {
+	t.Run("missing --to-template file -> code 2", func(t *testing.T) {
 		resetFlags(t)
-		rootCmd.SetArgs([]string{"run", validCfg, "--dry-run", "--limit", "1"})
-		if err := rootCmd.Execute(); err != nil {
-			t.Fatalf("expected run success with --limit, got: %v", err)
-		}
-	})
-
-	t.Run("negative --limit -> code 2", func(t *testing.T) {
-		resetFlags(t)
-		rootCmd.SetArgs([]string{"run", validCfg, "--limit", "-1"})
+		rootCmd.SetArgs([]string{"run", validCfg, "--to-template", "/not/found/template.tmpl"})
 		err := rootCmd.Execute()
 
 		var exitErr *ExitError
 		if !errors.As(err, &exitErr) || exitErr.Code != 2 {
-			t.Errorf("expected ExitError(2) for negative --limit, got: %v", err)
+			t.Errorf("expected ExitError(2) for missing --to-template file, got: %v", err)
 		}
 	})
 }

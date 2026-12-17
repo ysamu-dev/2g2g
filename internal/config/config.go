@@ -7,6 +7,8 @@ import (
 	"os"
 	"strings"
 
+	"2g2g/internal/template"
+
 	"github.com/bmatcuk/doublestar/v4"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"gopkg.in/yaml.v3"
@@ -30,7 +32,7 @@ type Config struct {
 
 type ToConfig struct {
 	File      string       `yaml:"file"`
-	Template  string       `yaml:"template"`  // Optionnel (rendu Go text/template)
+	Template  string       `yaml:"template"`  // Optionnel (fichier ou template inline Go text/template + Sprig)
 	Aggregate string       `yaml:"aggregate"` // "append" (défaut), "merge", "upsert" ou plugin .wasm
 	Pipeline  []StepConfig `yaml:"pipeline"`
 }
@@ -69,7 +71,7 @@ func Load(path string) (*Config, error) {
 		cfg.To.Aggregate = "append"
 	}
 
-	// 5. Validation sémantique (existence des fichiers sources, plugins Wasm et template)
+	// 5. Validation sémantique (existence des fichiers sources, plugins Wasm et template fichier)
 	if err := validateSemantics(&cfg); err != nil {
 		return nil, err
 	}
@@ -106,7 +108,7 @@ func ValidateSchema(rawYAML []byte) error {
 	return nil
 }
 
-// validateSemantics vérifie que les fichiers externes référencés (sources, plugins .wasm, template) existent bien.
+// validateSemantics vérifie que les fichiers externes référencés (sources, plugins .wasm, template fichier) existent bien.
 func validateSemantics(cfg *Config) error {
 	for _, pattern := range cfg.From {
 		matches, err := doublestar.FilepathGlob(pattern)
@@ -118,7 +120,7 @@ func validateSemantics(cfg *Config) error {
 		}
 	}
 
-	if cfg.To.Template != "" {
+	if cfg.To.Template != "" && !template.IsInline(cfg.To.Template) {
 		if _, err := os.Stat(cfg.To.Template); err != nil {
 			return fmt.Errorf("template file not found (%s): %w", cfg.To.Template, err)
 		}

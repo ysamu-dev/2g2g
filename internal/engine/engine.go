@@ -10,15 +10,17 @@ import (
 	"2g2g/internal/engine/action"
 	"2g2g/internal/format"
 	"2g2g/internal/store"
+	"2g2g/internal/template"
 
 	"github.com/bmatcuk/doublestar/v4"
 )
 
 type Options struct {
-	DryRun    bool
-	MaxMemory uint64
-	Verbose   bool
-	Limit     int
+	DryRun     bool
+	MaxMemory  uint64
+	Verbose    bool
+	Limit      int
+	ToTemplate string
 }
 
 type engineStore interface {
@@ -96,8 +98,21 @@ func Run(cfg *config.Config, opts Options) error {
 	}
 	_ = st.Replace(items)
 
-	// 3. Get2Go : Sérialisation et écriture (ou sortie brute sur stdout en --dry-run)
-	outBytes, err := format.Serialize(format.Ext(cfg.To.File), items)
+	// 3. Get2Go : Rendu template ou sérialisation native, puis écriture (ou stdout en --dry-run)
+	activeTemplate := cfg.To.Template
+	if opts.ToTemplate != "" {
+		activeTemplate = opts.ToTemplate
+	}
+
+	var outBytes []byte
+	if activeTemplate != "" {
+		if opts.Verbose {
+			fmt.Fprintln(os.Stderr, "[Get2Go] Rendering output template...")
+		}
+		outBytes, err = template.Render(activeTemplate, cfg.To.File, items)
+	} else {
+		outBytes, err = format.Serialize(format.Ext(cfg.To.File), items)
+	}
 	if err != nil {
 		return err
 	}
