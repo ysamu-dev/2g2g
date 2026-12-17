@@ -12,6 +12,7 @@ import (
 var (
 	dryRun    bool
 	maxMemory uint64
+	limit     int
 )
 
 var runCmd = &cobra.Command{
@@ -20,6 +21,9 @@ var runCmd = &cobra.Command{
 	Args: func(cmd *cobra.Command, args []string) error {
 		if err := cobra.ExactArgs(1)(cmd, args); err != nil {
 			return &ExitError{Code: 2, Err: err}
+		}
+		if limit < 0 {
+			return &ExitError{Code: 2, Err: fmt.Errorf("--limit must be greater than or equal to 0")}
 		}
 		return nil
 	},
@@ -36,6 +40,7 @@ var runCmd = &cobra.Command{
 			DryRun:    dryRun,
 			MaxMemory: maxMemory * 1024 * 1024, // Conversion Mo -> octets
 			Verbose:   verbose,
+			Limit:     limit,
 		}
 
 		if err := engine.Run(cfg, opts); err != nil {
@@ -51,5 +56,6 @@ var runCmd = &cobra.Command{
 func init() {
 	runCmd.Flags().BoolVar(&dryRun, "dry-run", false, "Simulates the pipeline without writing any file to disk")
 	runCmd.Flags().Uint64Var(&maxMemory, "max-memory", 256, "Maximum memory budget in MB before switching to disk")
+	runCmd.Flags().IntVar(&limit, "limit", 0, "Maximum number of output items (0 means unlimited)")
 	rootCmd.AddCommand(runCmd)
 }
