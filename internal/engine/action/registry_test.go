@@ -2,15 +2,23 @@ package action
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"2g2g/internal/store"
 )
 
 func TestActionRegistry(t *testing.T) {
-	// Vérifie les actions connues par défaut (native `sort` + extension `.wasm`)
-	if !IsKnown("sort") {
-		t.Error("the native 'sort' action should be registered")
+	// Vérifie les actions natives enregistrées par défaut et leur tri alphabétique
+	expectedDefault := []string{"compute", "dedup", "filter", "sort"}
+	if got := RegisteredNames(); !slices.Equal(got, expectedDefault) {
+		t.Errorf("RegisteredNames() expected %v, got %v", expectedDefault, got)
+	}
+
+	for _, name := range expectedDefault {
+		if !IsKnown(name) {
+			t.Errorf("the native %q action should be registered", name)
+		}
 	}
 	if !IsKnown("./plugins/custom.wasm") {
 		t.Error(".wasm files should be recognized")

@@ -3,6 +3,7 @@ package format
 import (
 	"fmt"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"2g2g/internal/store"
@@ -27,6 +28,16 @@ func Register(codec Codec, extensions ...string) {
 func IsSupported(ext string) bool {
 	_, ok := registry[strings.ToLower(ext)]
 	return ok
+}
+
+// SupportedExtensions retourne la liste triée des extensions de fichiers enregistrées.
+func SupportedExtensions() []string {
+	exts := make([]string, 0, len(registry))
+	for ext := range registry {
+		exts = append(exts, ext)
+	}
+	sort.Strings(exts)
+	return exts
 }
 
 // Parse décode les octets bruts selon l'extension fournie.

@@ -3,6 +3,7 @@ package action
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 
 	"2g2g/internal/store"
@@ -23,6 +24,16 @@ func IsKnown(name string) bool {
 	}
 	_, exists := registry[name]
 	return exists
+}
+
+// RegisteredNames retourne la liste triée des noms d'actions natives enregistrées.
+func RegisteredNames() []string {
+	names := make([]string, 0, len(registry))
+	for name := range registry {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
 }
 
 func Execute(ctx context.Context, actionName string, items []store.Item, params map[string]any) ([]store.Item, error) {
