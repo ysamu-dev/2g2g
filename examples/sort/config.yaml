@@ -1,0 +1,13 @@
+on_error: "strict"
+
+from:
+  - "examples/orders.json"
+
+to:
+  file: "examples/sort/output/orders_sorted.json"
+  pipeline:
+    # Tri dynamique basé sur une expression calculée à la volée
+    - action: sort
+      params:
+        expression: "price * quantity"
+        order: "desc"

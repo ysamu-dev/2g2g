@@ -1,0 +1,5 @@
+[
+  { "id": "ORD-01", "product": "Keyboard", "price": 80, "quantity": 1 },
+  { "id": "ORD-02", "product": "Monitor", "price": 300, "quantity": 2 },
+  { "id": "ORD-03", "product": "Mouse", "price": 25, "quantity": 4 }
+]
