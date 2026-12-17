@@ -18,6 +18,7 @@ type Options struct {
 	DryRun    bool
 	MaxMemory uint64
 	Verbose   bool
+	Limit     int
 }
 
 type engineStore interface {
@@ -87,6 +88,11 @@ func Run(cfg *config.Config, opts Options) error {
 		if err != nil {
 			return fmt.Errorf("step '%s': %w", step.Action, err)
 		}
+	}
+
+	// Application éventuelle de la limite de sortie après tri/filtrage
+	if opts.Limit > 0 && len(items) > opts.Limit {
+		items = items[:opts.Limit]
 	}
 	_ = st.Replace(items)
 

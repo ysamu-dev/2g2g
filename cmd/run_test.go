@@ -81,4 +81,23 @@ func TestRunCommand(t *testing.T) {
 			t.Errorf("expected ExitError(1), got: %v", err)
 		}
 	})
+
+	t.Run("successful execution with --limit", func(t *testing.T) {
+		resetFlags(t)
+		rootCmd.SetArgs([]string{"run", validCfg, "--dry-run", "--limit", "1"})
+		if err := rootCmd.Execute(); err != nil {
+			t.Fatalf("expected run success with --limit, got: %v", err)
+		}
+	})
+
+	t.Run("negative --limit -> code 2", func(t *testing.T) {
+		resetFlags(t)
+		rootCmd.SetArgs([]string{"run", validCfg, "--limit", "-1"})
+		err := rootCmd.Execute()
+
+		var exitErr *ExitError
+		if !errors.As(err, &exitErr) || exitErr.Code != 2 {
+			t.Errorf("expected ExitError(2) for negative --limit, got: %v", err)
+		}
+	})
 }

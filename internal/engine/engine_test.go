@@ -203,6 +203,42 @@ func TestEngineErrors(t *testing.T) {
 	})
 }
 
+func TestEngineLimit(t *testing.T) {
+	tmpDir := t.TempDir()
+	src := filepath.Join(tmpDir, "users.json")
+	outFile := filepath.Join(tmpDir, "out.json")
+
+	_ = os.WriteFile(src, []byte(`[{"name": "Charlie"}, {"name": "Alice"}, {"name": "Bob"}]`), 0o644)
+
+	cfg := &config.Config{
+		OnError: "strict",
+		From:    []string{src},
+		To: config.ToConfig{
+			File: outFile,
+			Pipeline: []config.StepConfig{
+				{Action: "sort", Params: map[string]any{"field": "name", "order": "asc"}},
+			},
+		},
+	}
+
+	if err := Run(cfg, Options{MaxMemory: testDefaultMem, Limit: 2}); err != nil {
+		t.Fatalf("engine failed with Limit: %v", err)
+	}
+
+	rawOut, err := os.ReadFile(outFile)
+	if err != nil {
+		t.Fatalf("output file missing: %v", err)
+	}
+
+	res, err := format.Parse(".json", rawOut)
+	if err != nil {
+		t.Fatalf("invalid output JSON: %v", err)
+	}
+	if len(res) != 2 || res[0]["name"] != "Alice" || res[1]["name"] != "Bob" {
+		t.Errorf("expected first 2 sorted items [Alice, Bob], got: %+v", res)
+	}
+}
+
 type failingStore struct {
 	engineStore
 	appendErr error
