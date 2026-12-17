@@ -9,11 +9,18 @@ import (
 )
 
 func TestLoadValidConfigAndEnv(t *testing.T) {
+	tmpDir := t.TempDir()
 	t.Setenv("TEST_OUT_DIR", "custom_out")
 
-	yamlContent := `
+	// Création d'un fichier source réel correspondant au glob
+	srcPath := filepath.Join(tmpDir, "users.json")
+	if err := os.WriteFile(srcPath, []byte(`[{"name": "Alice"}]`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	yamlContent := fmt.Sprintf(`
 from:
-  - "data/*.json"
+  - "%s/*.json"
 to:
   file: "${TEST_OUT_DIR}/result.json"
   pipeline:
@@ -21,8 +28,9 @@ to:
       params:
         field: "name"
         order: "desc"
-`
-	cfgPath := filepath.Join(t.TempDir(), "config.yaml")
+`, filepath.ToSlash(tmpDir))
+
+	cfgPath := filepath.Join(tmpDir, "config.yaml")
 	if err := os.WriteFile(cfgPath, []byte(yamlContent), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -46,12 +54,13 @@ to:
 func TestLoadExplicitValuesAndExistingExternalFiles(t *testing.T) {
 	tmpDir := t.TempDir()
 
-	// Création de fichiers factices existants pour valider la sémantique
+	// Création des fichiers factices existants pour valider la sémantique
+	srcPath := filepath.Join(tmpDir, "input.json")
 	tplPath := filepath.Join(tmpDir, "report.tmpl")
 	aggWasmPath := filepath.Join(tmpDir, "agg.wasm")
 	stepWasmPath := filepath.Join(tmpDir, "step.wasm")
 
-	for _, p := range []string{tplPath, aggWasmPath, stepWasmPath} {
+	for _, p := range []string{srcPath, tplPath, aggWasmPath, stepWasmPath} {
 		if err := os.WriteFile(p, []byte("dummy"), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -62,7 +71,7 @@ func TestLoadExplicitValuesAndExistingExternalFiles(t *testing.T) {
 on_error: "tolerant"
 dead_letter_file: "errors.jsonl"
 from:
-  - "data/*.json"
+  - "%s"
 to:
   file: "out.json"
   template: "%s"
@@ -71,7 +80,7 @@ to:
     - action: "%s"
       params:
         mode: "test"
-`, filepath.ToSlash(tplPath), filepath.ToSlash(aggWasmPath), filepath.ToSlash(stepWasmPath))
+`, filepath.ToSlash(srcPath), filepath.ToSlash(tplPath), filepath.ToSlash(aggWasmPath), filepath.ToSlash(stepWasmPath))
 
 	cfgPath := filepath.Join(tmpDir, "config.yaml")
 	if err := os.WriteFile(cfgPath, []byte(yamlContent), 0o644); err != nil {
@@ -91,8 +100,47 @@ to:
 	}
 }
 
+func TestValidateNativeActionsSchema(t *testing.T) {
+	yamlContent := `
+from:
+  - "data/*.json"
+to:
+  file: "out.json"
+  pipeline:
+    - action: filter
+      params:
+        condition: "age >= 18"
+    - action: compute
+      params:
+        field: "full_name"
+        expression: "first_name + ' ' + last_name"
+    - action: dedup
+      params:
+        field: "email"
+        keep: "first"
+    - action: dedup
+      params:
+        fields: ["tenant_id", "user_id"]
+        keep: "last"
+    - action: sort
+      params:
+        field: "full_name"
+        order: "asc"
+`
+	if err := ValidateSchema([]byte(yamlContent)); err != nil {
+		t.Fatalf("expected valid pipeline with native actions, got error: %v", err)
+	}
+}
+
 func TestLoadErrors(t *testing.T) {
 	tmpDir := t.TempDir()
+
+	// Fichier source valide utilisé pour tester les erreurs ultérieures de validateSemantics
+	existingSrc := filepath.Join(tmpDir, "existing.json")
+	if err := os.WriteFile(existingSrc, []byte(`[]`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	existingSrcSlash := filepath.ToSlash(existingSrc)
 
 	t.Run("file not found", func(t *testing.T) {
 		_, err := Load(filepath.Join(tmpDir, "not_found.yaml"))
@@ -119,34 +167,52 @@ func TestLoadErrors(t *testing.T) {
 		errContains string
 	}{
 		{
-			name: "template not found",
+			name: "source file not found",
 			yaml: `
-from: ["a.json"]
+from: ["/path/not_found/*.json"]
+to:
+  file: "out.json"
+`,
+			errContains: "source file not found",
+		},
+		{
+			name: "invalid source glob pattern",
+			yaml: `
+from: ["[unclosed-glob"]
+to:
+  file: "out.json"
+`,
+			errContains: "invalid source glob pattern",
+		},
+		{
+			name: "template not found",
+			yaml: fmt.Sprintf(`
+from: ["%s"]
 to:
   file: "out.json"
   template: "/path/not_found/template.tmpl"
-`,
+`, existingSrcSlash),
 			errContains: "template file not found",
 		},
 		{
 			name: "plugin aggregate not found",
-			yaml: `
-from: ["a.json"]
+			yaml: fmt.Sprintf(`
+from: ["%s"]
 to:
   file: "out.json"
   aggregate: "/path/not_found/agg.wasm"
-`,
+`, existingSrcSlash),
 			errContains: "aggregation plugin not found",
 		},
 		{
 			name: "plugin pipeline not found",
-			yaml: `
-from: ["a.json"]
+			yaml: fmt.Sprintf(`
+from: ["%s"]
 to:
   file: "out.json"
   pipeline:
     - action: "/path/not_found/mask.wasm"
-`,
+`, existingSrcSlash),
 			errContains: "WASM plugin not found",
 		},
 	}
@@ -197,6 +263,22 @@ func TestValidateSchemaErrors(t *testing.T) {
 		{
 			name: "sort action with no field parameter",
 			yaml: "from: [a.json]\nto:\n  file: out.json\n  pipeline:\n    - action: sort\n      params:\n        order: asc\n",
+		},
+		{
+			name: "filter action with no condition parameter",
+			yaml: "from: [a.json]\nto:\n  file: out.json\n  pipeline:\n    - action: filter\n      params: {}\n",
+		},
+		{
+			name: "compute action missing expression parameter",
+			yaml: "from: [a.json]\nto:\n  file: out.json\n  pipeline:\n    - action: compute\n      params:\n        field: total\n",
+		},
+		{
+			name: "dedup action missing field or fields",
+			yaml: "from: [a.json]\nto:\n  file: out.json\n  pipeline:\n    - action: dedup\n      params:\n        keep: first\n",
+		},
+		{
+			name: "dedup action invalid keep value",
+			yaml: "from: [a.json]\nto:\n  file: out.json\n  pipeline:\n    - action: dedup\n      params:\n        field: email\n        keep: invalid\n",
 		},
 	}
 
