@@ -31,8 +31,8 @@ var nativeActionDocs = map[string]actionDoc{
 		Example: "- action: filter\n  params:\n    condition: \"age >= 18 && active == true\"",
 	},
 	"sort": {
-		Summary: "Sorts items by 'field' or dynamic 'expression' in 'asc' or 'desc' order",
-		Example: "- action: sort\n  params:\n    field: \"name\" # or expression: \"price * quantity\"\n    order: \"asc\"",
+		Summary: "Sorts items by 'field', dynamic 'expression', or multi-column 'by' (e.g. [\"name:asc\", \"age:desc\"])",
+		Example: "- action: sort\n  params:\n    by: [\"name:asc\", \"age:desc\"]",
 	},
 }
 

@@ -35,6 +35,37 @@ func TestSortAction(t *testing.T) {
 		}
 	})
 
+	t.Run("multi-column sort with 'by'", func(t *testing.T) {
+		items := []store.Item{
+			{"name": "Alice", "age": 25, "id": 1},
+			{"name": "Bob", "age": 30, "id": 2},
+			{"name": "Alice", "age": 40, "id": 3},
+			{"name": "Alice", "age": 25, "id": 4}, // Égalité parfaite avec id=1 sur name et age
+		}
+
+		// Tri par name ascendant (défaut), puis age descendant
+		res, err := Execute(ctx, "sort", items, map[string]any{
+			"by": []any{"name", "age:desc"},
+		})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if res[0]["id"] != 3 || res[1]["id"] != 1 || res[2]["id"] != 4 || res[3]["id"] != 2 {
+			t.Errorf("unexpected multi-column order: %+v", res)
+		}
+
+		// Vérifie aussi avec []string direct et :asc explicite
+		res2, err := Execute(ctx, "sort", items, map[string]any{
+			"by": []string{"name:asc", "age:asc"},
+		})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if res2[0]["id"] != 1 || res2[1]["id"] != 4 || res2[2]["id"] != 3 {
+			t.Errorf("unexpected []string multi-column order: %+v", res2)
+		}
+	})
+
 	t.Run("numeric comparison on numeric types", func(t *testing.T) {
 		items := []store.Item{
 			{"id": "hundred", "val": 100},
@@ -59,15 +90,26 @@ func TestSortAction(t *testing.T) {
 			{"item": "C", "price": 15.0, "qty": 6.0}, // 90
 		}
 
-		res, err := Execute(ctx, "sort", items, map[string]any{
+		resDesc, err := Execute(ctx, "sort", items, map[string]any{
 			"expression": "price * qty",
 			"order":      "desc",
 		})
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
-		if res[0]["item"] != "C" || res[1]["item"] != "A" || res[2]["item"] != "B" {
-			t.Errorf("expected dynamic sort order C, A, B, got: %+v", res)
+		if resDesc[0]["item"] != "C" || resDesc[1]["item"] != "A" || resDesc[2]["item"] != "B" {
+			t.Errorf("expected dynamic descending order C, A, B, got: %+v", resDesc)
+		}
+
+		resAsc, err := Execute(ctx, "sort", items, map[string]any{
+			"expression": "price * qty",
+			"order":      "asc",
+		})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if resAsc[0]["item"] != "B" || resAsc[1]["item"] != "A" || resAsc[2]["item"] != "C" {
+			t.Errorf("expected dynamic ascending order B, A, C, got: %+v", resAsc)
 		}
 	})
 
@@ -79,15 +121,15 @@ func TestSortAction(t *testing.T) {
 			substr string
 		}{
 			{
-				name:   "missing field and expression",
+				name:   "missing field, expression and by",
 				items:  nil,
 				params: map[string]any{},
-				substr: "either 'field' or 'expression'",
+				substr: "one of 'field', 'expression', or 'by'",
 			},
 			{
-				name:   "both field and expression provided",
+				name:   "mutually exclusive parameters",
 				items:  nil,
-				params: map[string]any{"field": "name", "expression": "name"},
+				params: map[string]any{"field": "name", "by": []string{"name:asc"}},
 				substr: "mutually exclusive",
 			},
 			{
@@ -95,6 +137,36 @@ func TestSortAction(t *testing.T) {
 				items:  nil,
 				params: map[string]any{"field": "name", "order": "random"},
 				substr: "invalid 'order' parameter",
+			},
+			{
+				name:   "invalid by type",
+				items:  nil,
+				params: map[string]any{"by": "name:asc"},
+				substr: "expected a list of strings",
+			},
+			{
+				name:   "invalid by element type",
+				items:  nil,
+				params: map[string]any{"by": []any{123}},
+				substr: "expected string",
+			},
+			{
+				name:   "empty by slice",
+				items:  nil,
+				params: map[string]any{"by": []string{}},
+				substr: "cannot be empty",
+			},
+			{
+				name:   "malformed by criterion",
+				items:  nil,
+				params: map[string]any{"by": []string{"name:asc:extra"}},
+				substr: "invalid sort criterion",
+			},
+			{
+				name:   "invalid by direction",
+				items:  nil,
+				params: map[string]any{"by": []string{"name:sideways"}},
+				substr: "invalid sort direction",
 			},
 			{
 				name:   "invalid expr syntax",

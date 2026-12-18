@@ -15,32 +15,76 @@ func init() {
 	Register("sort", sortItems)
 }
 
-type indexedItem struct {
-	item store.Item
-	key  any
+type sortCriterion struct {
+	field string
+	desc  bool
 }
 
-// sortItems trie les éléments selon un champ ('field') ou une expression dynamique ('expression').
+type indexedItem struct {
+	item store.Item
+	keys []any
+}
+
+// sortItems trie les éléments selon un champ ('field'), une expression ('expression') ou une liste multi-critères ('by').
 func sortItems(_ context.Context, items []store.Item, params map[string]any) ([]store.Item, error) {
 	field, _ := params["field"].(string)
 	expression, _ := params["expression"].(string)
+	rawBy, hasBy := params["by"]
 	order, _ := params["order"].(string)
 
-	if field == "" && expression == "" {
-		return nil, fmt.Errorf("either 'field' or 'expression' parameter is required for sort")
+	// Vérification qu'un seul mode de tri est fourni
+	modes := 0
+	if field != "" {
+		modes++
 	}
-	if field != "" && expression != "" {
-		return nil, fmt.Errorf("'field' and 'expression' parameters are mutually exclusive for sort")
+	if expression != "" {
+		modes++
+	}
+	if hasBy {
+		modes++
+	}
+
+	if modes == 0 {
+		return nil, fmt.Errorf("one of 'field', 'expression', or 'by' parameter is required for sort")
+	}
+	if modes > 1 {
+		return nil, fmt.Errorf("'field', 'expression', and 'by' parameters are mutually exclusive for sort")
 	}
 
 	if order != "" && strings.ToLower(order) != "asc" && strings.ToLower(order) != "desc" {
 		return nil, fmt.Errorf("invalid 'order' parameter %q for sort: must be 'asc' or 'desc'", order)
 	}
-	desc := strings.ToLower(order) == "desc"
+	defaultDesc := strings.ToLower(order) == "desc"
 
 	indexed := make([]indexedItem, len(items))
 
-	if expression != "" {
+	if hasBy {
+		criteria, err := parseSortBy(rawBy)
+		if err != nil {
+			return nil, err
+		}
+		for i, item := range items {
+			keys := make([]any, len(criteria))
+			for k, c := range criteria {
+				keys[k] = item[c.field]
+			}
+			indexed[i] = indexedItem{item: item, keys: keys}
+		}
+
+		sort.SliceStable(indexed, func(i, j int) bool {
+			for k, c := range criteria {
+				cmp := compareSortKeys(indexed[i].keys[k], indexed[j].keys[k])
+				if cmp == 0 {
+					continue
+				}
+				if c.desc {
+					return cmp > 0
+				}
+				return cmp < 0
+			}
+			return false
+		})
+	} else if expression != "" {
 		program, err := expr.Compile(expression, expr.AllowUndefinedVariables())
 		if err != nil {
 			return nil, fmt.Errorf("invalid sort expression %q: %w", expression, err)
@@ -51,27 +95,83 @@ func sortItems(_ context.Context, items []store.Item, params map[string]any) ([]
 			if err != nil {
 				return nil, fmt.Errorf("sort evaluation error at item %d: %w", i, err)
 			}
-			indexed[i] = indexedItem{item: item, key: val}
+			indexed[i] = indexedItem{item: item, keys: []any{val}}
 		}
+
+		sort.SliceStable(indexed, func(i, j int) bool {
+			cmp := compareSortKeys(indexed[i].keys[0], indexed[j].keys[0])
+			if defaultDesc {
+				return cmp > 0
+			}
+			return cmp < 0
+		})
 	} else {
 		for i, item := range items {
-			indexed[i] = indexedItem{item: item, key: item[field]}
+			indexed[i] = indexedItem{item: item, keys: []any{item[field]}}
 		}
-	}
 
-	sort.SliceStable(indexed, func(i, j int) bool {
-		cmp := compareSortKeys(indexed[i].key, indexed[j].key)
-		if desc {
-			return cmp > 0
-		}
-		return cmp < 0
-	})
+		sort.SliceStable(indexed, func(i, j int) bool {
+			cmp := compareSortKeys(indexed[i].keys[0], indexed[j].keys[0])
+			if defaultDesc {
+				return cmp > 0
+			}
+			return cmp < 0
+		})
+	}
 
 	for i, entry := range indexed {
 		items[i] = entry.item
 	}
 
 	return items, nil
+}
+
+// parseSortBy décode une liste de spécifications "champ" ou "champ:asc|desc".
+func parseSortBy(raw any) ([]sortCriterion, error) {
+	var specs []string
+	switch v := raw.(type) {
+	case []string:
+		specs = v
+	case []any:
+		for _, elem := range v {
+			s, ok := elem.(string)
+			if !ok {
+				return nil, fmt.Errorf("invalid 'by' element in sort: expected string")
+			}
+			specs = append(specs, s)
+		}
+	default:
+		return nil, fmt.Errorf("invalid 'by' parameter in sort: expected a list of strings")
+	}
+
+	if len(specs) == 0 {
+		return nil, fmt.Errorf("'by' parameter in sort cannot be empty")
+	}
+
+	criteria := make([]sortCriterion, 0, len(specs))
+	for _, spec := range specs {
+		parts := strings.Split(spec, ":")
+		if len(parts) > 2 || strings.TrimSpace(parts[0]) == "" {
+			return nil, fmt.Errorf("invalid sort criterion %q: expected 'field' or 'field:asc|desc'", spec)
+		}
+
+		fieldName := strings.TrimSpace(parts[0])
+		desc := false
+		if len(parts) == 2 {
+			dir := strings.ToLower(strings.TrimSpace(parts[1]))
+			switch dir {
+			case "asc":
+				desc = false
+			case "desc":
+				desc = true
+			default:
+				return nil, fmt.Errorf("invalid sort direction %q in %q: must be 'asc' or 'desc'", parts[1], spec)
+			}
+		}
+		criteria = append(criteria, sortCriterion{field: fieldName, desc: desc})
+	}
+
+	return criteria, nil
 }
 
 // compareSortKeys compare deux clés de tri numériquement si possible, sinon lexicographiquement.
