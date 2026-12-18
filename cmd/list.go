@@ -30,13 +30,17 @@ var nativeActionDocs = map[string]actionDoc{
 		Summary: "Keeps only items matching a boolean condition",
 		Example: "- action: filter\n  params:\n    condition: \"age >= 18 && active == true\"",
 	},
+	"omit": {
+		Summary: "Removes the specified list of 'fields' from each item",
+		Example: "- action: omit\n  params:\n    fields: [\"_temp_key\", \"password\"]",
+	},
 	"pick": {
 		Summary: "Keeps only the specified list of 'fields' on each item",
 		Example: "- action: pick\n  params:\n    fields: [\"id\", \"email\", \"total\"]",
 	},
-	"omit": {
-		Summary: "Removes the specified list of 'fields' from each item",
-		Example: "- action: omit\n  params:\n    fields: [\"_temp_key\", \"password\"]",
+	"rename": {
+		Summary: "Renames item keys according to 'mapping' (old -> new)",
+		Example: "- action: rename\n  params:\n    mapping:\n      first_name: \"prenom\"\n      last_name: \"nom\"",
 	},
 	"sort": {
 		Summary: "Sorts items by 'field', dynamic 'expression', or multi-column 'by' (e.g. [\"name:asc\", \"age:desc\"])",

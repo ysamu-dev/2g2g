@@ -212,6 +212,27 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": { "action": { "const": "rename" } }
+          },
+          "then": {
+            "required": ["params"],
+            "properties": {
+              "params": {
+                "type": "object",
+                "required": ["mapping"],
+                "properties": {
+                  "mapping": {
+                    "type": "object",
+                    "minProperties": 1,
+                    "additionalProperties": { "type": "string", "minLength": 1 }
+                  }
+                }
+              }
+            }
+          }
         }
       ]
     }
