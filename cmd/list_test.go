@@ -52,6 +52,7 @@ func TestListCommand(t *testing.T) {
 			"pick",
 			"rename",
 			"sort",
+			"summarize",
 			"unwind",
 			"EXPRESSION SYNTAX (expr)",
 		} {
