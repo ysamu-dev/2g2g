@@ -24,6 +24,7 @@ func TestActionRegistry(t *testing.T) {
 		"pick",
 		"rename",
 		"sort",
+		"unwind",
 	}
 	if got := RegisteredNames(); !slices.Equal(got, expectedDefault) {
 		t.Errorf("RegisteredNames() expected %v, got %v", expectedDefault, got)

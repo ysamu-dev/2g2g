@@ -368,6 +368,24 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": { "action": { "const": "unwind" } }
+          },
+          "then": {
+            "required": ["params"],
+            "properties": {
+              "params": {
+                "type": "object",
+                "required": ["field"],
+                "properties": {
+                  "field": { "type": "string", "minLength": 1 },
+                  "as": { "type": "string", "minLength": 1 }
+                }
+              }
+            }
+          }
         }
       ]
     }

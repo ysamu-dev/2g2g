@@ -70,6 +70,10 @@ var nativeActionDocs = map[string]actionDoc{
 		Summary: "Sorts items by 'field', dynamic 'expression', or multi-column 'by' (e.g. [\"name:asc\", \"age:desc\"])",
 		Example: "- action: sort\n  params:\n    by: [\"name:asc\", \"age:desc\"]",
 	},
+	"unwind": {
+		Summary: "Expands an array 'field' into one item per element (with optional 'as' target field)",
+		Example: "- action: unwind\n  params:\n    field: \"tags\"\n    as: \"tag\"",
+	},
 }
 
 var listCmd = &cobra.Command{
