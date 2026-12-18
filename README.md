@@ -36,7 +36,7 @@ Les pipelines de données modernes imposent souvent de choisir entre des scripts
 
 ---
 
-### 📦 Installation
+## 📦 Installation
 
 ### 1. Depuis les binaires précompilés (Recommandé)
 Téléchargez le binaire correspondant à votre système d'exploitation et architecture depuis la page **Releases** du dépôt :
@@ -55,7 +55,7 @@ Renommez le fichier en `2g2g` (ou `2g2g.exe` sous Windows), rendez-le exécutabl
 ### 2. Via Go (`go install`)
 Si vous disposez d'un environnement Go installé :
 ```bash
-go install https://github.com/ysamu-dev/2g2g
+go install github.com/ysamu-dev/2g2g@latest
 ```
 
 ### 3. Compilation depuis les sources
@@ -78,7 +78,7 @@ go build -o 2g2g .
 
 ### 1. Préparez vos sources et votre `config.yaml`
 ```yaml
-# yaml-language-server: \$schema=./internal/config/schema.json
+# yaml-language-server: $schema=./internal/config/schema.json
 on_error: "strict"
 
 from:
@@ -126,7 +126,7 @@ En entrée (`from`) comme en sortie (`to.file`), **2g2g** détecte automatiqueme
 | Clé | Obligatoire | Défaut | Description |
 | :--- | :--- | :--- | :--- |
 | `on_error` | Non | `"strict"` | `"strict"` arrête immédiatement l'exécution à la première erreur ; `"tolerant"` ignore l'élément fautif avec un avertissement. |
-| `dead_letter_file` | Non | — | Chemin d'un fichier `.jsonl` enregistrant les enregistrements rejetés en mode `"tolerant"`. |
+| `dead_letter_file` | Non | — | *(v2.0.0)* Chemin d'un fichier `.jsonl` enregistrant les enregistrements rejetés en mode `"tolerant"`. |
 | `from` | **Oui** | — | Liste de chemins de fichiers ou de patterns *glob* récursifs (`**/*.json`, `data/*.csv`). |
 | `to.file` | **Oui** | — | Chemin du fichier cible unique généré. |
 | `to.aggregate` | Non | `"append"` | Stratégie de fusion des sources : `"append"`, `"merge"`, `"upsert"` ou chemin vers un plugin `.wasm`. |
@@ -135,13 +135,24 @@ En entrée (`from`) comme en sortie (`to.file`), **2g2g** détecte automatiqueme
 
 ### Actions natives du pipeline (`to.pipeline`)
 
-| Action | Statut | Paramètres (`params`) | Exemple |
-| :--- | :--- | :--- | :--- |
-| **`sort`** | Disponible | `field` **ou** `expression` *(requis)*, `order` (`"asc"` ou `"desc"`) | `expression: "price * qty", order: "desc"` |
-| **`filter`** | Disponible | `condition` *(expression booléenne `expr` requise)* | `condition: "age >= 18 && active == true"` |
-| **`compute`** | Disponible | `field` *(requis)*, `expression` *(formule `expr` requise)* | `field: "total_ttc", expression: "price * 1.2"` |
-| **`dedup`** | Disponible | `field` **ou** `fields` *(requis)*, `keep` (`"first"` ou `"last"`) | `field: "email", keep: "last"` |
-| **`*.wasm`** | Disponible | Libres *(transmis en JSON au plugin)* | `action: "./plugins/mask.wasm"` |
+| Action | Paramètres (`params`) | Exemple |
+| :--- | :--- | :--- |
+| **`sort`** | `field` **ou** `expression` **ou** `by` *(requis)*, `order` (`"asc"` ou `"desc"`) | `by: ["name:asc", "age:desc"]` |
+| **`filter`** | `condition` *(expression booléenne `expr` requise)* | `condition: "age >= 18 && active == true"` |
+| **`compute`** | `field` *(requis)*, `expression` *(formule `expr` requise)* | `field: "total_ttc", expression: "price * 1.2"` |
+| **`dedup`** | `field` **ou** `fields` *(requis)*, `keep` (`"first"` ou `"last"`) | `field: "email", keep: "last"` |
+| **`pick`** | `fields` *(liste de clés à conserver, requis)* | `fields: ["id", "email", "total"]` |
+| **`omit`** | `fields` *(liste de clés à supprimer, requis)* | `fields: ["_temp_key", "password"]` |
+| **`rename`** | `mapping` *(map `ancien: nouveau`, requis)* | `mapping: { first_name: "prenom" }` |
+| **`fill`** | `fields` *(map `champ: valeur_defaut`, requis)* | `fields: { role: "guest", country: "FR" }` |
+| **`coerce`** | `fields` *(map `champ: "int"\|"float"\|"bool"\|"string"`, requis)* | `fields: { age: "int", price: "float" }` |
+| **`lookup`** | `from` *(fichier/glob)*, `on` (`"local=externe"`), `as` *(optionnel)* | `from: "clients.csv", on: "client_id=id"` |
+| **`mask`** | `fields` *(requis)*, `replacement` (défaut `"***"`), `keep_last` (défaut `0`) | `fields: ["email", "iban"], keep_last: 4` |
+| **`hash`** | `fields` *(requis)*, `algorithm` (`"sha256"\|"sha512"\|"sha1"`), `salt` | `fields: ["email"], algorithm: "sha256"` |
+| **`flatten`** | `separator` (défaut `"."`), `fields` *(optionnel)*, `max_depth` *(optionnel)* | `separator: "_"` |
+| **`unwind`** | `field` *(champ tableau requis)*, `as` *(nom cible optionnel)* | `field: "tags", as: "tag"` |
+| **`summarize`** | `by` *(optionnel)*, `aggregations` (`count`, `sum`, `avg`, `min`, `max`) | `by: ["dept"], aggregations: { n: "count()" }` |
+| **`*.wasm`** | Libres *(transmis en JSON au plugin)* | `action: "./plugins/mask.wasm"` |
 
 ---
 
@@ -170,20 +181,19 @@ En entrée (`from`) comme en sortie (`to.file`), **2g2g** détecte automatiqueme
 2g2g run config.yaml --to-template "templates/report.md.tmpl"
 2g2g run config.yaml --dry-run --to-template '- {{ .name | upper }}'
 
-# Inspecter un fichier temporaire binaire MessagePack en JSONL lisible
+# Inspecter un fichier temporaire binaire MessagePack en JSONL lisible (v2.0.0)
 2g2g inspect /tmp/2g2g/step_1.msgpack
 
 # Installer l'auto-complétion shell (bash, zsh, fish, powershell)
-2g2g completion zsh > "\${fpath}/_2g2g"
+2g2g completion zsh > "${fpath}/_2g2g"
 ```
 
 ### Templating de sortie (`to.template` / `--to-template`)
 
-**2g2g** intègre le moteur **`text/template`** enrichi des fonctions **[Sprig](https://github.com/masterminds/sprig)** (`toJson`, `upper`, `title`, `round`, `default`, `now`, `date`, etc., avec blocage de `env` et `expandenv` par sécurité) :
+**2g2g** intègre le moteur **`text/template`** enrichi des fonctions **[Sprig](https://github.com/Masterminds/sprig)** (`toJson`, `upper`, `title`, `round`, `default`, `now`, `date`, etc., avec blocage de `env` et `expandenv` par sécurité) :
 
 * **Mode simplifié par élément (sans boucle) :** Si le template ne contient pas `{{ range`, il est appliqué automatiquement à chaque élément (`- **{{ .full_name }}** ({{ .email }})`). Si `to.file` se termine par `.json`, `2g2g` assemble automatiquement les fragments en un tableau JSON valide.
 * **Mode global (`{{ range . }}`) :** Permet de structurer l'intégralité du document (en-têtes, compteurs `{{ len . }}`, tableaux Markdown ou objet JSON racine).
-
 
 ### Intégration CRON, Scripts & Codes de sortie
 
@@ -236,7 +246,7 @@ Chaque plugin reçoit un objet JSON sur son entrée standard Extism et renvoie l
 Pour éviter tout dépassement de mémoire (*OOM Kill*) dans des conteneurs ou pipelines CI/CD contraints tout en conservant la vitesse maximale de la RAM :
 
 * **Estimation préventive (facteur 5×) :** Avant de charger chaque fichier source de taille S, le moteur vérifie que `HeapAlloc + (S * 5)` reste sous **70 %** du budget fixé par `--max-memory` (256 Mo par défaut).
-* **Stockage pivot hybride :** Les données sont traitées en mémoire (`MemoryStore`), avec bascule sur disque en streaming binaire **MessagePack** (`TempFileStore`) pour les jeux de données volumineux.
+* **Stockage pivot hybride :** Les données sont traitées en mémoire (`MemoryStore`), avec bascule sur disque en streaming binaire **MessagePack** (`TempFileStore`) pour les jeux de données volumineux *(v2.0.0)*.
 
 ---
 
@@ -245,7 +255,7 @@ Pour éviter tout dépassement de mémoire (*OOM Kill*) dans des conteneurs ou p
 * [x] **Socle Core (`v1.0.0`) :** CLI Cobra (`run`, `validate`, `completion`, `--version`), codecs JSON & YAML par registre, validation JSON Schema embarquée, moniteur RAM 5×, action `sort` par registre et exécution de plugins WebAssembly via Extism.
 * [x] **Expressions & Nouveaux Formats (`v1.1.0`) :** Intégration de `expr-lang/expr` (`filter`, `compute`, `sort` dynamique), action `dedup`, commande `2g2g list` et support natif CSV, TOML, XML et JSONL.
 * [x] **Templating de sortie (`v1.2.0`) :** Rendu personnalisé via fichier ou chaîne inline (`to.template` et `--to-template`), option `--limit`, syntaxe simplifiée par élément (`text/template` + fonctions Sprig sécurisées) et support global `{{ range . }}`.
-* [ ] **Actions natives avancées (`v1.3.0`) :** Boîte à outils déclarative étendue incluant le tri multi-colonnes (`sort` avec `by`), la manipulation de schéma (`pick`, `omit`, `rename`, `fill`), l'enrichissement croisé (`lookup`), la confidentialité RGPD (`mask`, `hash`), le typage et la restructuration (`coerce`, `flatten`, `unwind`) ainsi que l'agrégation (`summarize`).
+* [x] **Actions natives avancées (`v1.3.0`) :** Boîte à outils déclarative étendue incluant le tri multi-colonnes (`sort` avec `by`), la manipulation de schéma (`pick`, `omit`, `rename`, `fill`), l'enrichissement croisé (`lookup`), la confidentialité RGPD (`mask`, `hash`), le typage et la restructuration (`coerce`, `flatten`, `unwind`) ainsi que l'agrégation (`summarize`).
 * [ ] **Scalabilité, Agrégations & Benchmarks (`v2.0.0`) :** `TempFileStore` en streaming MessagePack, commande `2g2g inspect`, journal des rejets (`dead_letter_file`), agrégations `merge` / `upsert` et suite de benchmarks (`testing.B`).
 * [ ] **DRAFT - Connecteurs Bases de Données SQL (`v3.0.0`) :** Extraction par requêtes (`SELECT`) dans `from` et chargement (`insert`, `upsert`, `replace`) dans `to` via des pilotes 100 % pur Go sans CGO (**PostgreSQL**, **MySQL/MariaDB**, **SQLite**).
 
@@ -265,4 +275,4 @@ Les contributions sont les bienvenues ! Pour ajouter un format ou une action nat
 ## 📄 Licence
 
 Distribué sous licence **MIT** — libre d'utilisation, d'audit et d'amélioration.
-Créé par [@ysamu-dev](https://github.com).
+Créé par [@ysamu-dev](https://github.com/ysamu-dev).
