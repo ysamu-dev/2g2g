@@ -1,0 +1,6 @@
+{
+  "commande": {{ toJson .order_id }},
+  "client": {{ toJson (.customer | title) }},
+  "region": {{ toJson (.region | upper) }},
+  "total_ttc": {{ round .total 2 }}
+}

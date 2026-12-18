@@ -1,0 +1,33 @@
+on_error: "strict"
+
+from:
+  - "examples/template/data/*.json"
+  - "examples/template/data/*.csv"
+  - "examples/template/data/*.yaml"
+
+to:
+  file: "examples/template/output/top_sales2.json"
+  template: "examples/template/template2.json.tmpl"
+  pipeline:
+    # 1. Conserver uniquement les commandes payées
+    - action: filter
+      params:
+        condition: "status == 'paid'"
+
+    # 2. Supprimer le doublon ORD-103 présent dans JSON et CSV
+    - action: dedup
+      params:
+        field: "order_id"
+        keep: "first"
+
+    # 3. Calculer le montant total (float() gère aussi les chaînes venant du CSV)
+    - action: compute
+      params:
+        field: "total"
+        expression: "float(unit_price) * float(qty)"
+
+    # 4. Trier par montant total décroissant
+    - action: sort
+      params:
+        field: "total"
+        order: "desc"

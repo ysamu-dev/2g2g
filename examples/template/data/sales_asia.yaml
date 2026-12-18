@@ -1,0 +1,12 @@
+- order_id: "ORD-107"
+  customer: "hiroshi tanaka"
+  region: "APAC"
+  unit_price: 180.0
+  qty: 3
+  status: "paid"
+- order_id: "ORD-108"
+  customer: "mei lin"
+  region: "APAC"
+  unit_price: 95.0
+  qty: 2
+  status: "paid"

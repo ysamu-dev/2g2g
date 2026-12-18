@@ -239,6 +239,57 @@ func TestEngineLimit(t *testing.T) {
 	}
 }
 
+func TestEngineTemplateRendering(t *testing.T) {
+	tmpDir := t.TempDir()
+	src := filepath.Join(tmpDir, "users.json")
+	outFile := filepath.Join(tmpDir, "report.md")
+
+	_ = os.WriteFile(src, []byte(`[{"name": "Alice"}]`), 0o644)
+
+	t.Run("renders config template and allows CLI override", func(t *testing.T) {
+		cfg := &config.Config{
+			OnError: "strict",
+			From:    []string{src},
+			To: config.ToConfig{
+				File:     outFile,
+				Template: "- Config: {{ .name }}",
+			},
+		}
+
+		// 1. Rendu avec le template défini dans la config
+		if err := Run(cfg, Options{MaxMemory: testDefaultMem, Verbose: true}); err != nil {
+			t.Fatalf("template rendering from config failed: %v", err)
+		}
+		got, err := os.ReadFile(outFile)
+		if err != nil || string(got) != "- Config: Alice\n" {
+			t.Errorf("unexpected output from config template: err=%v out=%q", err, string(got))
+		}
+
+		// 2. Surcharge via Options.ToTemplate (--to-template)
+		if err := Run(cfg, Options{MaxMemory: testDefaultMem, ToTemplate: "- CLI: {{ upper .name }}"}); err != nil {
+			t.Fatalf("template rendering with CLI override failed: %v", err)
+		}
+		gotOverride, err := os.ReadFile(outFile)
+		if err != nil || string(gotOverride) != "- CLI: ALICE\n" {
+			t.Errorf("unexpected output from CLI template override: err=%v out=%q", err, string(gotOverride))
+		}
+	})
+
+	t.Run("template rendering error propagates", func(t *testing.T) {
+		cfg := &config.Config{
+			OnError: "strict",
+			From:    []string{src},
+			To: config.ToConfig{
+				File:     outFile,
+				Template: "{{ .unclosed",
+			},
+		}
+		if err := Run(cfg, Options{MaxMemory: testDefaultMem}); err == nil {
+			t.Error("expected error when template syntax is invalid")
+		}
+	})
+}
+
 type failingStore struct {
 	engineStore
 	appendErr error

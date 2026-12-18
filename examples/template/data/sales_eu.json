@@ -1,0 +1,5 @@
+[
+  { "order_id": "ORD-101", "customer": "alice martin", "region": "EU", "unit_price": 120.0, "qty": 3, "status": "paid" },
+  { "order_id": "ORD-102", "customer": "bob dupont", "region": "EU", "unit_price": 45.5, "qty": 1, "status": "cancelled" },
+  { "order_id": "ORD-103", "customer": "claire leroy", "region": "EU", "unit_price": 250.0, "qty": 2, "status": "paid" }
+]

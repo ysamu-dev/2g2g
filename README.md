@@ -130,7 +130,7 @@ En entrée (`from`) comme en sortie (`to.file`), **2g2g** détecte automatiqueme
 | `from` | **Oui** | — | Liste de chemins de fichiers ou de patterns *glob* récursifs (`**/*.json`, `data/*.csv`). |
 | `to.file` | **Oui** | — | Chemin du fichier cible unique généré. |
 | `to.aggregate` | Non | `"append"` | Stratégie de fusion des sources : `"append"`, `"merge"`, `"upsert"` ou chemin vers un plugin `.wasm`. |
-| `to.template` | Non | — | Chemin vers un fichier template Go (`text/template`) pour formater la sortie *(planifié v1.2.0)*. |
+| `to.template` | Non | — | Chemin vers un fichier template (`.tmpl`) ou chaîne inline Go `text/template` + Sprig pour formater la sortie. |
 | `to.pipeline` | Non | `[]` | Liste ordonnée d'étapes de transformation (`action` + `params`). |
 
 ### Actions natives du pipeline (`to.pipeline`)
@@ -164,9 +164,11 @@ En entrée (`from`) comme en sortie (`to.file`), **2g2g** détecte automatiqueme
 # Valider un fichier de configuration (silencieux si valide, exit 0)
 2g2g validate config.yaml
 
-# Exécuter un flux de travail (avec simulation ou limite mémoire en Mo)
-2g2g run config.yaml --dry-run
+# Exécuter un flux de travail (simulation, limite d'items, mémoire en Mo, template personnalisé)
+2g2g run config.yaml --dry-run --limit 5
 2g2g run config.yaml --max-memory 256 --verbose
+2g2g run config.yaml --to-template "templates/report.md.tmpl"
+2g2g run config.yaml --dry-run --to-template '- {{ .name | upper }}'
 
 # Inspecter un fichier temporaire binaire MessagePack en JSONL lisible
 2g2g inspect /tmp/2g2g/step_1.msgpack
@@ -174,6 +176,14 @@ En entrée (`from`) comme en sortie (`to.file`), **2g2g** détecte automatiqueme
 # Installer l'auto-complétion shell (bash, zsh, fish, powershell)
 2g2g completion zsh > "\${fpath}/_2g2g"
 ```
+
+### Templating de sortie (`to.template` / `--to-template`)
+
+**2g2g** intègre le moteur **`text/template`** enrichi des fonctions **[Sprig](https://github.com/masterminds/sprig)** (`toJson`, `upper`, `title`, `round`, `default`, `now`, `date`, etc., avec blocage de `env` et `expandenv` par sécurité) :
+
+* **Mode simplifié par élément (sans boucle) :** Si le template ne contient pas `{{ range`, il est appliqué automatiquement à chaque élément (`- **{{ .full_name }}** ({{ .email }})`). Si `to.file` se termine par `.json`, `2g2g` assemble automatiquement les fragments en un tableau JSON valide.
+* **Mode global (`{{ range . }}`) :** Permet de structurer l'intégralité du document (en-têtes, compteurs `{{ len . }}`, tableaux Markdown ou objet JSON racine).
+
 
 ### Intégration CRON, Scripts & Codes de sortie
 
@@ -233,10 +243,11 @@ Pour éviter tout dépassement de mémoire (*OOM Kill*) dans des conteneurs ou p
 ## 🗺️ Feuille de route
 
 * [x] **Socle Core (`v1.0.0`) :** CLI Cobra (`run`, `validate`, `completion`, `--version`), codecs JSON & YAML par registre, validation JSON Schema embarquée, moniteur RAM 5×, action `sort` par registre et exécution de plugins WebAssembly via Extism.
-* [x] **Expressions & Nouveaux Formats (`v1.1.0`) :** Intégration de `expr-lang/expr` (`filter`, `compute`, `sort` dynamique) et support natif CSV, TOML, XML et JSONL.
-* [ ] **Templating de sortie (`v1.2.0`) :** Rendu personnalisé via fichier ou chaîne inline (`to.template` et `--to-template`), syntaxe simplifiée par élément (`text/template` + fonctions Sprig sécurisées) et support global `{{ range . }}`.
+* [x] **Expressions & Nouveaux Formats (`v1.1.0`) :** Intégration de `expr-lang/expr` (`filter`, `compute`, `sort` dynamique), action `dedup`, commande `2g2g list` et support natif CSV, TOML, XML et JSONL.
+* [x] **Templating de sortie (`v1.2.0`) :** Rendu personnalisé via fichier ou chaîne inline (`to.template` et `--to-template`), option `--limit`, syntaxe simplifiée par élément (`text/template` + fonctions Sprig sécurisées) et support global `{{ range . }}`.
 * [ ] **Actions natives avancées (`v1.3.0`) :** Boîte à outils déclarative étendue pour la manipulation de schéma (`select`, `omit`, `rename`, `default`), la confidentialité RGPD (`mask`, `hash`), le typage et la restructuration (`cast`, `flatten`, `unwind`) ainsi que l'agrégation (`group_by`).
-* [ ] **Scalabilité & Templating (`v2.0.0`) :** `TempFileStore` en streaming MessagePack, commande `2g2g inspect`, journal des rejets (`dead_letter_file`), agrégations `merge` / `upsert`.
+* [ ] **Scalabilité, Agrégations & Benchmarks (`v2.0.0`) :** `TempFileStore` en streaming MessagePack, commande `2g2g inspect`, journal des rejets (`dead_letter_file`), agrégations `merge` / `upsert` et suite de benchmarks (`testing.B`).
+* [ ] **DRAFT - Connecteurs Bases de Données SQL (`v3.0.0`) :** Extraction par requêtes (`SELECT`) dans `from` et chargement (`insert`, `upsert`, `replace`) dans `to` via des pilotes 100 % pur Go sans CGO (**PostgreSQL**, **MySQL/MariaDB**, **SQLite**).
 
 ---
 
