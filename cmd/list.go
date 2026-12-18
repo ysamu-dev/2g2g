@@ -38,6 +38,10 @@ var nativeActionDocs = map[string]actionDoc{
 		Summary: "Enriches items by joining with an external file/glob ('from') on 'local=foreign' key ('on')",
 		Example: "- action: lookup\n  params:\n    from: \"data/clients.csv\"\n    on: \"client_id=id\"\n    as: \"client\"",
 	},
+	"mask": {
+		Summary: "Masks sensitive 'fields' with a fixed 'replacement' or partial 'keep_last' characters",
+		Example: "- action: mask\n  params:\n    fields: [\"email\", \"iban\"]\n    keep_last: 4",
+	},
 	"omit": {
 		Summary: "Removes the specified list of 'fields' from each item",
 		Example: "- action: omit\n  params:\n    fields: [\"_temp_key\", \"password\"]",

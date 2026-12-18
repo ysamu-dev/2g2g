@@ -10,7 +10,7 @@ import (
 
 func TestActionRegistry(t *testing.T) {
 	// Vérifie les actions natives enregistrées par défaut et leur tri alphabétique
-	expectedDefault := []string{"compute", "dedup", "fill", "filter", "lookup", "omit", "pick", "rename", "sort"}
+	expectedDefault := []string{"compute", "dedup", "fill", "filter", "lookup", "mask", "omit", "pick", "rename", "sort"}
 	if got := RegisteredNames(); !slices.Equal(got, expectedDefault) {
 		t.Errorf("RegisteredNames() expected %v, got %v", expectedDefault, got)
 	}
