@@ -74,7 +74,7 @@ Pour éviter tout couplage fort ou `switch` monolithique lors de l'ajout de fonc
       Serialize(items []store.Item) ([]byte, error)
   }
   ```
-* Chaque codec (`json.go`, `yaml.go`, `jsonl.go`, `csv.go`, `toml.go`, `xml.go`) enregistre ses extensions au démarrage via `Register(codec, ".yaml", ".yml")`.
+* Chaque codec (`json.go`, `yaml.go`, `jsonl.go`, `csv.go` pour `.csv`/`.tsv` via `DelimitedCodec`, `toml.go`, `xml.go`, `ini.go`) enregistre ses extensions au démarrage via `Register(...)`.
 * Le helper `normalize.go` unifie automatiquement toute structure racine (objet unique `{...}` ou liste `[{...}]`) vers `[]store.Item`.
 
 ### Registre d'Actions (`internal/engine/action/registry.go`)
@@ -82,7 +82,7 @@ Pour éviter tout couplage fort ou `switch` monolithique lors de l'ajout de fonc
   ```go
   type Func func(ctx context.Context, items []store.Item, params map[string]any) ([]store.Item, error)
   ```
-* Chaque action native enregistrée (`coerce`, `compute`, `dedup`, `fill`, `filter`, `flatten`, `hash`, `lookup`, `mask`, `omit`, `pick`, `rename`, `sort`, `summarize`, `unwind`) s'enregistre au démarrage via `action.Register(...)`.
+* Chaque action native (`coerce`, `compute`, `dedup`, `fill`, `filter`, `flatten`, `hash`, `lookup`, `mask`, `omit`, `pick`, `rename`, `sort`, `summarize`, `unwind`) s'enregistre au démarrage via `action.Register(...)`.
 * Toute action se terminant par `.wasm` est automatiquement aiguillée vers `wasm.RunTransform`.
 
 ---
@@ -134,84 +134,18 @@ Les plugins sont compilés vers WASI (`plugin.wasm`) depuis n'importe quel langa
 
 ```text
 2g2g/
+├── .github/					 # Workflows Github (CI/CD, Coverage et Release)
 ├── cmd/
+│   ├── list.go                  # Sous-commande `list` (formats, actions, expressions)
+│   ├── list_test.go
 │   ├── root.go                  # Commande racine Cobra (`2g2g`), flags globaux & Version
 │   ├── root_test.go
 │   ├── run.go                   # Sous-commande `run` (--dry-run, --max-memory, --limit, --to-template)
 │   ├── run_test.go
 │   ├── validate.go              # Sous-commande `validate` (JSON Schema & sémantique)
-│   ├── validate_test.go
-│   ├── list.go                  # Sous-commande `list` (formats, actions, expressions)
-│   └── list_test.go
+│   └── validate_test.go
 ├── docs/
 │   └── ARCHITECTURE.md
-├── internal/
-│   ├── config/
-│   │   ├── config.go            # Chargement YAML, expansion ${VAR}, validation sémantique
-│   │   ├── config_test.go
-│   │   └── schema.json          # JSON Schema embarqué (//go:embed)
-│   ├── store/
-│   │   ├── memory.go            # Stockage RAM + contrôle préventif 5x
-│   │   └── memory_test.go
-│   ├── format/
-│   │   ├── registry.go          # Interface Codec & registre des formats
-│   │   ├── registry_test.go
-│   │   ├── normalize.go         # Normalisation objet unique / liste
-│   │   ├── normalize_test.go
-│   │   ├── json.go              # Codec .json
-│   │   ├── json_test.go
-│   │   ├── yaml.go              # Codec .yaml / .yml
-│   │   ├── yaml_test.go
-│   │   ├── jsonl.go             # Codec .jsonl / .ndjson
-│   │   ├── jsonl_test.go
-│   │   ├── csv.go               # Codec .csv
-│   │   ├── csv_test.go
-│   │   ├── toml.go              # Codec .toml
-│   │   ├── toml_test.go
-│   │   ├── xml.go               # Codec .xml
-│   │   └── xml_test.go
-│   ├── template/
-│   │   ├── render.go            # Moteur text/template + Sprig sécurisé (élément / global)
-│   │   └── render_test.go
-│   ├── wasm/
-│   │   ├── runner.go            # Chargement et exécution des plugins via Extism
-│   │   └── runner_test.go
-│   └── engine/
-│       ├── action/
-│       │   ├── registry.go      # Registre des actions natives & aiguillage Wasm
-│       │   ├── registry_test.go
-│       │   ├── coerce.go        # Action native coerce (int, float, bool, string)
-│       │   ├── coerce_test.go
-│       │   ├── compute.go       # Action native compute (formule expr)
-│       │   ├── compute_test.go
-│       │   ├── dedup.go         # Action native dedup (clé simple ou composite)
-│       │   ├── dedup_test.go
-│       │   ├── fill.go          # Action native fill (valeurs par défaut)
-│       │   ├── fill_test.go
-│       │   ├── filter.go        # Action native filter (condition expr)
-│       │   ├── filter_test.go
-│       │   ├── flatten.go       # Action native flatten (aplatissement d'objets imbriqués)
-│       │   ├── flatten_test.go
-│       │   ├── hash.go          # Action native hash (sha256, sha512, sha1 + salt)
-│       │   ├── hash_test.go
-│       │   ├── lookup.go        # Action native lookup (jointure fichier externe)
-│       │   ├── lookup_test.go
-│       │   ├── mask.go          # Action native mask (masquage RGPD)
-│       │   ├── mask_test.go
-│       │   ├── omit.go          # Action native omit (exclusion de champs)
-│       │   ├── omit_test.go
-│       │   ├── pick.go          # Action native pick (sélection de champs)
-│       │   ├── pick_test.go
-│       │   ├── rename.go        # Action native rename (renommage de clés)
-│       │   ├── rename_test.go
-│       │   ├── sort.go          # Action native sort (champ, expression expr ou multi-colonnes by)
-│       │   ├── sort_test.go
-│       │   ├── summarize.go     # Action native summarize (group-by + count, sum, avg, min, max)
-│       │   ├── summarize_test.go
-│       │   ├── unwind.go        # Action native unwind (dépliage de tableaux)
-│       │   └── unwind_test.go
-│       ├── engine.go            # Orchestrateur principal (Go2Get -> Get2Go)
-│       └── engine_test.go
 ├── examples/                    # Exemples de pipelines YAML et plugins
 │   ├── full/
 │   ├── plugins/
@@ -220,7 +154,79 @@ Les plugins sont compilés vers WASI (`plugin.wasm`) depuis n'importe quel langa
 │   ├── standard/
 │   ├── template/
 │   └── use_plugin/
-├── Taskfile.yml
-├── main.go
+├── internal/
+│   ├── config/
+│   │   ├── config.go            # Chargement YAML, expansion ${VAR}, validation sémantique
+│   │   ├── config_test.go
+│   │   └── schema.json          # JSON Schema embarqué (//go:embed)
+│   ├── engine/
+│   │   ├── action/
+│   │   │   ├── coerce.go        # Action native coerce (int, float, bool, string)
+│   │   │   ├── coerce_test.go
+│   │   │   ├── compute.go       # Action native compute (formule expr)
+│   │   │   ├── compute_test.go
+│   │   │   ├── dedup.go         # Action native dedup (clé simple ou composite)
+│   │   │   ├── dedup_test.go
+│   │   │   ├── fill.go          # Action native fill (valeurs par défaut)
+│   │   │   ├── fill_test.go
+│   │   │   ├── filter.go        # Action native filter (condition expr)
+│   │   │   ├── filter_test.go
+│   │   │   ├── flatten.go       # Action native flatten (aplatissement d'objets imbriqués)
+│   │   │   ├── flatten_test.go
+│   │   │   ├── hash.go          # Action native hash (sha256, sha512, sha1 + salt)
+│   │   │   ├── hash_test.go
+│   │   │   ├── lookup.go        # Action native lookup (jointure fichier externe)
+│   │   │   ├── lookup_test.go
+│   │   │   ├── mask.go          # Action native mask (masquage RGPD)
+│   │   │   ├── mask_test.go
+│   │   │   ├── omit.go          # Action native omit (exclusion de champs)
+│   │   │   ├── omit_test.go
+│   │   │   ├── pick.go          # Action native pick (sélection de champs)
+│   │   │   ├── pick_test.go
+│   │   │   ├── registry.go      # Registre des actions natives & aiguillage Wasm
+│   │   │   ├── registry_test.go
+│   │   │   ├── rename.go        # Action native rename (renommage de clés)
+│   │   │   ├── rename_test.go
+│   │   │   ├── sort.go          # Action native sort (champ, expression expr ou multi-colonnes by)
+│   │   │   ├── sort_test.go
+│   │   │   ├── summarize.go     # Action native summarize (group-by + count, sum, avg, min, max)
+│   │   │   ├── summarize_test.go
+│   │   │   ├── unwind.go        # Action native unwind (dépliage de tableaux)
+│   │   │   └── unwind_test.go
+│   │   ├── engine.go            # Orchestrateur principal (Go2Get -> Get2Go)
+│   │   └── engine_test.go
+│   ├── format/
+│   │   ├── csv.go               # Codecs .csv (délimiteur configurable) et .tsv
+│   │   ├── csv_test.go
+│   │   ├── ini.go               # Codec .ini (sections & clés globales)
+│   │   ├── ini_test.go
+│   │   ├── json.go              # Codec .json
+│   │   ├── json_test.go
+│   │   ├── jsonl.go             # Codec .jsonl / .ndjson
+│   │   ├── jsonl_test.go
+│   │   ├── normalize.go         # Normalisation objet unique / liste
+│   │   ├── normalize_test.go
+│   │   ├── registry.go          # Interface Codec, DelimitedCodec & registre des formats
+│   │   ├── registry_test.go
+│   │   ├── toml.go              # Codec .toml
+│   │   ├── toml_test.go
+│   │   ├── tsv_test.go
+│   │   ├── xml.go               # Codec .xml
+│   │   ├── xml_test.go
+│   │   ├── yaml.go              # Codec .yaml / .yml
+│   │   └── yaml_test.go
+│   ├── store/
+│   │   ├── memory.go            # Stockage RAM + contrôle préventif 5x
+│   │   └── memory_test.go
+│   ├── template/
+│   │   ├── render.go            # Moteur text/template + Sprig sécurisé (élément / global)
+│   │   └── render_test.go
+│   └── wasm/
+│       ├── runner.go            # Chargement et exécution des plugins via Extism
+│       └── runner_test.go
 ├── go.mod
-└── README.md
+├── main.go
+├── main_test.go
+├── README.md
+└── Taskfile.yml
+```
