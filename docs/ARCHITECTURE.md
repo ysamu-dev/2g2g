@@ -42,8 +42,8 @@ Le moteur exécute un pipeline linéaire déterministe en 4 phases :
 [Collection unifiée dans Store (MemoryStore ou TempFileStore)]
        │
        ▼  3. Transform (Pipeline séquentiel via Action Registry + --limit)
-       │     ├── Niveau Ligne : formules expr (filter, compute, sort dynamique)
-       │     ├── Niveau Global : actions Go natives (sort, dedup)
+       │     ├── Niveau Ligne : formules expr (filter, compute, sort dynamique) & conversions (coerce, mask, hash, flatten, fill, pick, omit, rename)
+       │     ├── Niveau Global : actions Go natives (sort, dedup, lookup, unwind, summarize)
        │     └── Niveau Extension : plugins WebAssembly (.wasm via Extism)
        │
        ▼  4. Get2Go (Rendu Template ou Sérialisation via Format Registry)
@@ -51,8 +51,8 @@ Le moteur exécute un pipeline linéaire déterministe en 4 phases :
 ```
 
 ### Architecture de transformation à 3 niveaux
-1. **Niveau Ligne (`expr`) :** L'expression est compilée *une seule fois* en bytecode au démarrage de l'étape, puis évaluée sur chaque enregistrement `store.Item` en quelques microsecondes (`filter`, `compute`, `sort` via `expression`).
-2. **Niveau Collection (Go natif) :** Opérations nécessitant une vue globale sur l'ensemble des enregistrements (`sort` simple ou multi-colonnes `by`, `dedup`), suivies le cas échéant par la troncature `--limit`.
+1. **Niveau Ligne (`expr` & transformations unitaires) :** Les expressions `expr` sont compilées *une seule fois* en bytecode au démarrage de l'étape, puis évaluées sur chaque enregistrement `store.Item` (`filter`, `compute`, `sort` via `expression`), au même titre que les transformations unitaires de schéma, typage et confidentialité (`pick`, `omit`, `rename`, `fill`, `coerce`, `mask`, `hash`, `flatten`).
+2. **Niveau Collection (Go natif) :** Opérations nécessitant une vue globale ou modifiant la cardinalité des enregistrements (`sort` simple ou multi-colonnes `by`, `dedup`, `lookup`, `unwind`, `summarize`), suivies le cas échéant par la troncature `--limit`.
 3. **Niveau Extension (WebAssembly) :** Délégation vers un module `.wasm` isolé pour les traitements métier complexes ou formats propriétaires.
 
 ### Moteur de templating de sortie (`internal/template/`)
@@ -82,7 +82,7 @@ Pour éviter tout couplage fort ou `switch` monolithique lors de l'ajout de fonc
   ```go
   type Func func(ctx context.Context, items []store.Item, params map[string]any) ([]store.Item, error)
   ```
-* Chaque action native (`sort.go`, `filter.go`, `compute.go`, `dedup.go`) s'enregistre via `action.Register("sort", sortItems)`.
+* Chaque action native enregistrée (`coerce`, `compute`, `dedup`, `fill`, `filter`, `flatten`, `hash`, `lookup`, `mask`, `omit`, `pick`, `rename`, `sort`, `summarize`, `unwind`) s'enregistre au démarrage via `action.Register(...)`.
 * Toute action se terminant par `.wasm` est automatiquement aiguillée vers `wasm.RunTransform`.
 
 ---
@@ -180,17 +180,39 @@ Les plugins sont compilés vers WASI (`plugin.wasm`) depuis n'importe quel langa
 │       ├── action/
 │       │   ├── registry.go      # Registre des actions natives & aiguillage Wasm
 │       │   ├── registry_test.go
-│       │   ├── sort.go          # Action native `sort` (champ, expression expr ou multi-colonnes `by`)
-│       │   ├── sort_test.go
-│       │   ├── filter.go        # Action native filter (condition expr)
-│       │   ├── filter_test.go
+│       │   ├── coerce.go        # Action native coerce (int, float, bool, string)
+│       │   ├── coerce_test.go
 │       │   ├── compute.go       # Action native compute (formule expr)
 │       │   ├── compute_test.go
 │       │   ├── dedup.go         # Action native dedup (clé simple ou composite)
-│       │   └── dedup_test.go
+│       │   ├── dedup_test.go
+│       │   ├── fill.go          # Action native fill (valeurs par défaut)
+│       │   ├── fill_test.go
+│       │   ├── filter.go        # Action native filter (condition expr)
+│       │   ├── filter_test.go
+│       │   ├── flatten.go       # Action native flatten (aplatissement d'objets imbriqués)
+│       │   ├── flatten_test.go
+│       │   ├── hash.go          # Action native hash (sha256, sha512, sha1 + salt)
+│       │   ├── hash_test.go
+│       │   ├── lookup.go        # Action native lookup (jointure fichier externe)
+│       │   ├── lookup_test.go
+│       │   ├── mask.go          # Action native mask (masquage RGPD)
+│       │   ├── mask_test.go
+│       │   ├── omit.go          # Action native omit (exclusion de champs)
+│       │   ├── omit_test.go
+│       │   ├── pick.go          # Action native pick (sélection de champs)
+│       │   ├── pick_test.go
+│       │   ├── rename.go        # Action native rename (renommage de clés)
+│       │   ├── rename_test.go
+│       │   ├── sort.go          # Action native sort (champ, expression expr ou multi-colonnes by)
+│       │   ├── sort_test.go
+│       │   ├── summarize.go     # Action native summarize (group-by + count, sum, avg, min, max)
+│       │   ├── summarize_test.go
+│       │   ├── unwind.go        # Action native unwind (dépliage de tableaux)
+│       │   └── unwind_test.go
 │       ├── engine.go            # Orchestrateur principal (Go2Get -> Get2Go)
 │       └── engine_test.go
-├── examples/					 # Plusieurs exemples
+├── examples/                    # Exemples de pipelines YAML et plugins
 │   ├── full/
 │   ├── plugins/
 │   │   └── PLUGIN.md
