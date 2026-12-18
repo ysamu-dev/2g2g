@@ -233,6 +233,27 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": { "action": { "const": "fill" } }
+          },
+          "then": {
+            "required": ["params"],
+            "properties": {
+              "params": {
+                "type": "object",
+                "required": ["fields"],
+                "properties": {
+                  "fields": {
+                    "type": "object",
+                    "minProperties": 1,
+                    "additionalProperties": true
+                  }
+                }
+              }
+            }
+          }
         }
       ]
     }
