@@ -16,13 +16,20 @@ func init() {
 	Register(csvCodec{}, ".csv")
 }
 
-// Parse lit un fichier CSV avec en-tête et transforme chaque ligne en store.Item.
-func (csvCodec) Parse(raw []byte) ([]store.Item, error) {
+// Parse lit un fichier CSV avec le délimiteur par défaut (',') et transforme chaque ligne en store.Item.
+func (c csvCodec) Parse(raw []byte) ([]store.Item, error) {
+	return c.ParseWithComma(raw, ',')
+}
+
+// ParseWithComma lit un fichier CSV avec un délimiteur personnalisé.
+func (csvCodec) ParseWithComma(raw []byte, comma rune) ([]store.Item, error) {
 	if len(bytes.TrimSpace(raw)) == 0 {
 		return []store.Item{}, nil
 	}
 
 	reader := csv.NewReader(bytes.NewReader(raw))
+	reader.Comma = comma
+
 	headers, err := reader.Read()
 	if err != nil {
 		return nil, fmt.Errorf("CSV header read error: %w", err)
@@ -52,8 +59,13 @@ func (csvCodec) Parse(raw []byte) ([]store.Item, error) {
 	return items, nil
 }
 
-// Serialize encode la collection d'items en CSV avec une ligne d'en-tête déterministe.
-func (csvCodec) Serialize(items []store.Item) ([]byte, error) {
+// Serialize encode la collection d'items en CSV avec le délimiteur par défaut (',').
+func (c csvCodec) Serialize(items []store.Item) ([]byte, error) {
+	return c.SerializeWithComma(items, ',')
+}
+
+// SerializeWithComma encode la collection d'items en CSV avec un délimiteur personnalisé.
+func (csvCodec) SerializeWithComma(items []store.Item, comma rune) ([]byte, error) {
 	if len(items) == 0 {
 		return []byte{}, nil
 	}
@@ -74,6 +86,7 @@ func (csvCodec) Serialize(items []store.Item) ([]byte, error) {
 
 	var buf bytes.Buffer
 	writer := csv.NewWriter(&buf)
+	writer.Comma = comma
 
 	_ = writer.Write(headers)
 	for _, item := range items {

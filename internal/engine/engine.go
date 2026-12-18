@@ -39,7 +39,7 @@ func Run(cfg *config.Config, opts Options) error {
 	defer st.Close()
 
 	// 1. Go2Get : Résolution des globs et extraction
-	files, err := resolveFiles(cfg.From)
+	files, err := resolveFiles(cfg.From.Files)
 	if err != nil {
 		return err
 	}
@@ -62,7 +62,7 @@ func Run(cfg *config.Config, opts Options) error {
 			return err
 		}
 
-		items, err := format.Parse(format.Ext(file), raw)
+		items, err := format.ParseWithDelimiter(format.Ext(file), raw, cfg.From.Delimiter)
 		if err != nil {
 			if cfg.OnError == "tolerant" {
 				fmt.Fprintf(os.Stderr, "[WARN] parsing error (%s): %v\n", file, err)
@@ -111,7 +111,7 @@ func Run(cfg *config.Config, opts Options) error {
 		}
 		outBytes, err = template.Render(activeTemplate, cfg.To.File, items)
 	} else {
-		outBytes, err = format.Serialize(format.Ext(cfg.To.File), items)
+		outBytes, err = format.SerializeWithDelimiter(format.Ext(cfg.To.File), items, cfg.To.Delimiter)
 	}
 	if err != nil {
 		return err

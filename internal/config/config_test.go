@@ -59,7 +59,7 @@ func TestLoadExplicitValuesAndExistingExternalFiles(t *testing.T) {
 	tmpDir := t.TempDir()
 
 	// Création des fichiers factices existants pour valider la sémantique
-	srcPath := filepath.Join(tmpDir, "input.json")
+	srcPath := filepath.Join(tmpDir, "input.csv")
 	tplPath := filepath.Join(tmpDir, "report.tmpl")
 	aggWasmPath := filepath.Join(tmpDir, "agg.wasm")
 	stepWasmPath := filepath.Join(tmpDir, "step.wasm")
@@ -70,14 +70,17 @@ func TestLoadExplicitValuesAndExistingExternalFiles(t *testing.T) {
 		}
 	}
 
-	// Utilisation de filepath.ToSlash pour compatibilité Windows dans le YAML
+	// Utilisation de la syntaxe objet pour 'from' avec delimiter et filepath.ToSlash pour Windows
 	yamlContent := fmt.Sprintf(`
 on_error: "tolerant"
 dead_letter_file: "errors.jsonl"
 from:
-  - "%s"
+  files:
+    - "%s"
+  delimiter: ";"
 to:
-  file: "out.json"
+  file: "out.csv"
+  delimiter: "|"
   template: "%s"
   aggregate: "%s"
   pipeline:
@@ -98,6 +101,9 @@ to:
 
 	if cfg.OnError != "tolerant" {
 		t.Errorf("expected on_error 'tolerant', got '%s'", cfg.OnError)
+	}
+	if cfg.From.Delimiter != ";" || cfg.To.Delimiter != "|" {
+		t.Errorf("expected delimiters ';' and '|', got %q and %q", cfg.From.Delimiter, cfg.To.Delimiter)
 	}
 	if cfg.To.Aggregate != filepath.ToSlash(aggWasmPath) {
 		t.Errorf("expected aggregate '%s', got '%s'", filepath.ToSlash(aggWasmPath), cfg.To.Aggregate)
@@ -354,10 +360,8 @@ func TestInternalSchemaAndUnmarshalErrors(t *testing.T) {
 		if err := os.WriteFile(cfgPath, validYAML, 0o644); err != nil {
 			t.Fatal(err)
 		}
-
 		origYAMLUnmarshal := yamlUnmarshal
 		t.Cleanup(func() { yamlUnmarshal = origYAMLUnmarshal })
-
 		yamlUnmarshal = func(in []byte, out any) error {
 			return fmt.Errorf("simulated unmarshal error")
 		}

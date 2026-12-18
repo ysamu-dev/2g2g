@@ -26,7 +26,7 @@ func TestEngineEndToEndNTo1(t *testing.T) {
 
 	cfg := &config.Config{
 		OnError: "strict",
-		From:    []string{filepath.Join(tmpDir, "users_*")},
+		From:    config.FromConfig{Files: []string{filepath.Join(tmpDir, "users_*")}},
 		To: config.ToConfig{
 			File:      outFile,
 			Aggregate: "append",
@@ -61,6 +61,29 @@ func TestEngineEndToEndNTo1(t *testing.T) {
 	}
 }
 
+func TestEngineCSVCustomDelimiters(t *testing.T) {
+	tmpDir := t.TempDir()
+	srcCSV := filepath.Join(tmpDir, "in.csv")
+	outCSV := filepath.Join(tmpDir, "out.csv")
+
+	_ = os.WriteFile(srcCSV, []byte("name;city\nAlice;Paris\n"), 0o644)
+
+	cfg := &config.Config{
+		OnError: "strict",
+		From:    config.FromConfig{Files: []string{srcCSV}, Delimiter: ";"},
+		To:      config.ToConfig{File: outCSV, Delimiter: "|"},
+	}
+
+	if err := Run(cfg, Options{MaxMemory: testDefaultMem}); err != nil {
+		t.Fatalf("CSV delimiter conversion failed: %v", err)
+	}
+
+	got, err := os.ReadFile(outCSV)
+	if err != nil || string(got) != "city|name\nParis|Alice\n" {
+		t.Errorf("unexpected delimited CSV output: err=%v out=%q", err, string(got))
+	}
+}
+
 func TestEngineDryRunDoesNotWriteFile(t *testing.T) {
 	tmpDir := t.TempDir()
 	src := filepath.Join(tmpDir, "data.json")
@@ -70,7 +93,7 @@ func TestEngineDryRunDoesNotWriteFile(t *testing.T) {
 
 	cfg := &config.Config{
 		OnError: "strict",
-		From:    []string{src},
+		From:    config.FromConfig{Files: []string{src}},
 		To:      config.ToConfig{File: outFile},
 	}
 
@@ -97,7 +120,7 @@ func TestEngineOnErrorTolerantVsStrict(t *testing.T) {
 	// 1. Mode strict sur erreur de lecture (répertoire)
 	strictReadCfg := &config.Config{
 		OnError: "strict",
-		From:    []string{subDir},
+		From:    config.FromConfig{Files: []string{subDir}},
 		To:      config.ToConfig{File: outFile},
 	}
 	if err := Run(strictReadCfg, Options{MaxMemory: testDefaultMem}); err == nil {
@@ -107,7 +130,7 @@ func TestEngineOnErrorTolerantVsStrict(t *testing.T) {
 	// 2. Mode strict sur erreur de parsing JSON
 	strictParseCfg := &config.Config{
 		OnError: "strict",
-		From:    []string{validSrc, brokenSrc},
+		From:    config.FromConfig{Files: []string{validSrc, brokenSrc}},
 		To:      config.ToConfig{File: outFile},
 	}
 	if err := Run(strictParseCfg, Options{MaxMemory: testDefaultMem}); err == nil {
@@ -117,7 +140,7 @@ func TestEngineOnErrorTolerantVsStrict(t *testing.T) {
 	// 3. Mode tolerant : ignore le répertoire illisible ET le fichier cassé
 	tolerantCfg := &config.Config{
 		OnError: "tolerant",
-		From:    []string{validSrc, subDir, brokenSrc},
+		From:    config.FromConfig{Files: []string{validSrc, subDir, brokenSrc}},
 		To:      config.ToConfig{File: outFile},
 	}
 	if err := Run(tolerantCfg, Options{MaxMemory: testDefaultMem}); err != nil {
@@ -141,7 +164,7 @@ func TestEngineErrors(t *testing.T) {
 
 	t.Run("invalid glob pattern", func(t *testing.T) {
 		cfg := &config.Config{
-			From: []string{"[unclosed-glob"},
+			From: config.FromConfig{Files: []string{"[unclosed-glob"}},
 			To:   config.ToConfig{File: filepath.Join(tmpDir, "out.json")},
 		}
 		err := Run(cfg, Options{MaxMemory: testDefaultMem})
@@ -152,7 +175,7 @@ func TestEngineErrors(t *testing.T) {
 
 	t.Run("memory budget overflow", func(t *testing.T) {
 		cfg := &config.Config{
-			From: []string{validSrc},
+			From: config.FromConfig{Files: []string{validSrc}},
 			To:   config.ToConfig{File: filepath.Join(tmpDir, "out.json")},
 		}
 		err := Run(cfg, Options{MaxMemory: 1 * 1024 * 1024})
@@ -163,7 +186,7 @@ func TestEngineErrors(t *testing.T) {
 
 	t.Run("pipeline step error", func(t *testing.T) {
 		cfg := &config.Config{
-			From: []string{validSrc},
+			From: config.FromConfig{Files: []string{validSrc}},
 			To: config.ToConfig{
 				File: filepath.Join(tmpDir, "out.json"),
 				Pipeline: []config.StepConfig{
@@ -179,7 +202,7 @@ func TestEngineErrors(t *testing.T) {
 
 	t.Run("unsupported output format", func(t *testing.T) {
 		cfg := &config.Config{
-			From: []string{validSrc},
+			From: config.FromConfig{Files: []string{validSrc}},
 			To:   config.ToConfig{File: filepath.Join(tmpDir, "out.unknown")},
 		}
 		err := Run(cfg, Options{MaxMemory: testDefaultMem})
@@ -193,7 +216,7 @@ func TestEngineErrors(t *testing.T) {
 		_ = os.WriteFile(blockingFile, []byte("block"), 0o644)
 
 		cfg := &config.Config{
-			From: []string{validSrc},
+			From: config.FromConfig{Files: []string{validSrc}},
 			To:   config.ToConfig{File: filepath.Join(blockingFile, "out.json")},
 		}
 		err := Run(cfg, Options{MaxMemory: testDefaultMem})
@@ -212,7 +235,7 @@ func TestEngineLimit(t *testing.T) {
 
 	cfg := &config.Config{
 		OnError: "strict",
-		From:    []string{src},
+		From:    config.FromConfig{Files: []string{src}},
 		To: config.ToConfig{
 			File: outFile,
 			Pipeline: []config.StepConfig{
@@ -249,7 +272,7 @@ func TestEngineTemplateRendering(t *testing.T) {
 	t.Run("renders config template and allows CLI override", func(t *testing.T) {
 		cfg := &config.Config{
 			OnError: "strict",
-			From:    []string{src},
+			From:    config.FromConfig{Files: []string{src}},
 			To: config.ToConfig{
 				File:     outFile,
 				Template: "- Config: {{ .name }}",
@@ -278,7 +301,7 @@ func TestEngineTemplateRendering(t *testing.T) {
 	t.Run("template rendering error propagates", func(t *testing.T) {
 		cfg := &config.Config{
 			OnError: "strict",
-			From:    []string{src},
+			From:    config.FromConfig{Files: []string{src}},
 			To: config.ToConfig{
 				File:     outFile,
 				Template: "{{ .unclosed",
@@ -316,7 +339,7 @@ func TestEngineStoreErrors(t *testing.T) {
 	_ = os.WriteFile(validSrc, []byte(`[{"id": 1}]`), 0o644)
 
 	cfg := &config.Config{
-		From: []string{validSrc},
+		From: config.FromConfig{Files: []string{validSrc}},
 		To:   config.ToConfig{File: filepath.Join(tmpDir, "out.json")},
 	}
 

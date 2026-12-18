@@ -19,13 +19,38 @@
       "description": "Chemin du fichier .jsonl enregistrant les éléments rejetés en mode tolerant."
     },
     "from": {
-      "type": "array",
-      "minItems": 1,
-      "items": {
-        "type": "string",
-        "minLength": 1
-      },
-      "description": "Liste des fichiers sources ou patterns glob (Go2Get)."
+      "oneOf": [
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        {
+          "type": "object",
+          "required": ["files"],
+          "additionalProperties": false,
+          "properties": {
+            "files": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "delimiter": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1,
+              "description": "Délimiteur CSV personnalisé en lecture (ex: ';')."
+            }
+          }
+        }
+      ],
+      "description": "Liste des fichiers sources ou objet { files, delimiter } (Go2Get)."
     },
     "to": {
       "type": "object",
@@ -36,6 +61,12 @@
           "type": "string",
           "minLength": 1,
           "description": "Chemin du fichier cible unique généré (Get2Go)."
+        },
+        "delimiter": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1,
+          "description": "Délimiteur CSV personnalisé en écriture (ex: ';')."
         },
         "template": {
           "type": "string",
