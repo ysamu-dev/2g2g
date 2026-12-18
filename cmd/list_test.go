@@ -52,6 +52,7 @@ func TestListCommand(t *testing.T) {
 			"pick",
 			"rename",
 			"sort",
+			"unwind",
 			"EXPRESSION SYNTAX (expr)",
 		} {
 			if !strings.Contains(out, expected) {
