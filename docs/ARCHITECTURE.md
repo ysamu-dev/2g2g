@@ -52,7 +52,7 @@ Le moteur exécute un pipeline linéaire déterministe en 4 phases :
 
 ### Architecture de transformation à 3 niveaux
 1. **Niveau Ligne (`expr`) :** L'expression est compilée *une seule fois* en bytecode au démarrage de l'étape, puis évaluée sur chaque enregistrement `store.Item` en quelques microsecondes (`filter`, `compute`, `sort` via `expression`).
-2. **Niveau Collection (Go natif) :** Opérations nécessitant une vue globale sur l'ensemble des enregistrements (`sort`, `dedup`), suivies le cas échéant par la troncature `--limit`.
+2. **Niveau Collection (Go natif) :** Opérations nécessitant une vue globale sur l'ensemble des enregistrements (`sort` simple ou multi-colonnes `by`, `dedup`), suivies le cas échéant par la troncature `--limit`.
 3. **Niveau Extension (WebAssembly) :** Délégation vers un module `.wasm` isolé pour les traitements métier complexes ou formats propriétaires.
 
 ### Moteur de templating de sortie (`internal/template/`)
@@ -180,7 +180,7 @@ Les plugins sont compilés vers WASI (`plugin.wasm`) depuis n'importe quel langa
 │       ├── action/
 │       │   ├── registry.go      # Registre des actions natives & aiguillage Wasm
 │       │   ├── registry_test.go
-│       │   ├── sort.go          # Action native sort (champ ou expression expr)
+│       │   ├── sort.go          # Action native `sort` (champ, expression expr ou multi-colonnes `by`)
 │       │   ├── sort_test.go
 │       │   ├── filter.go        # Action native filter (condition expr)
 │       │   ├── filter_test.go
