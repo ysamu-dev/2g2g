@@ -34,6 +34,10 @@ var nativeActionDocs = map[string]actionDoc{
 		Summary: "Keeps only items matching a boolean condition",
 		Example: "- action: filter\n  params:\n    condition: \"age >= 18 && active == true\"",
 	},
+	"hash": {
+		Summary: "Pseudonymizes sensitive 'fields' using a cryptographic digest ('sha256', 'sha512', 'sha1') and optional 'salt'",
+		Example: "- action: hash\n  params:\n    fields: [\"email\"]\n    algorithm: \"sha256\"",
+	},
 	"lookup": {
 		Summary: "Enriches items by joining with an external file/glob ('from') on 'local=foreign' key ('on')",
 		Example: "- action: lookup\n  params:\n    from: \"data/clients.csv\"\n    on: \"client_id=id\"\n    as: \"client\"",
