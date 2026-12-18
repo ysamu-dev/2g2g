@@ -296,6 +296,33 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": { "action": { "const": "hash" } }
+          },
+          "then": {
+            "required": ["params"],
+            "properties": {
+              "params": {
+                "type": "object",
+                "required": ["fields"],
+                "properties": {
+                  "fields": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": { "type": "string", "minLength": 1 }
+                  },
+                  "algorithm": {
+                    "type": "string",
+                    "enum": ["sha256", "sha512", "sha1"],
+                    "default": "sha256"
+                  },
+                  "salt": { "type": "string" }
+                }
+              }
+            }
+          }
         }
       ]
     }
