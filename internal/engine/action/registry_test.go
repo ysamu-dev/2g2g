@@ -16,6 +16,7 @@ func TestActionRegistry(t *testing.T) {
 		"dedup",
 		"fill",
 		"filter",
+		"flatten",
 		"hash",
 		"lookup",
 		"mask",

@@ -38,6 +38,10 @@ var nativeActionDocs = map[string]actionDoc{
 		Summary: "Keeps only items matching a boolean condition",
 		Example: "- action: filter\n  params:\n    condition: \"age >= 18 && active == true\"",
 	},
+	"flatten": {
+		Summary: "Flattens nested objects into single-level keys using 'separator' (default '.')",
+		Example: "- action: flatten\n  params:\n    separator: \"_\"",
+	},
 	"hash": {
 		Summary: "Pseudonymizes sensitive 'fields' using a cryptographic digest ('sha256', 'sha512', 'sha1') and optional 'salt'",
 		Example: "- action: hash\n  params:\n    fields: [\"email\"]\n    algorithm: \"sha256\"",
