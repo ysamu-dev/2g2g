@@ -1,0 +1,15 @@
+{
+  "generated_at": {{ toJson (now | date "2006-01-02") }},
+  "count": {{ len . }},
+  "orders": [
+    {{- range $i, $item := . }}
+    {{- if $i }},{{ end }}
+    {
+      "commande": {{ toJson $item.order_id }},
+      "client": {{ toJson ($item.customer | title) }},
+      "region": {{ toJson ($item.region | upper) }},
+      "total_ttc": {{ printf "%.2f" .total }}
+    }
+    {{- end }}
+  ]
+}

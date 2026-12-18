@@ -1,0 +1,5 @@
+order_id,customer,region,unit_price,qty,status
+ORD-104,david smith,US,89.9,4,paid
+ORD-103,claire leroy,EU,250.0,2,paid
+ORD-105,emma watson,US,310.0,1,paid
+ORD-106,frank moore,US,15.0,10,pending

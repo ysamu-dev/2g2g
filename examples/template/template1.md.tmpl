@@ -1,0 +1,9 @@
+# Top Commandes Payées — Généré le {{ now | date "2006-01-02" }}
+
+Nombre d'enregistrements retenus : **{{ len . }}**
+
+| Commande | Client | Région | Total TTC |
+| :--- | :--- | :--- | ---: |
+{{- range . }}
+| `{{ .order_id }}` | {{ .customer | title }} | **{{ .region | upper }}** | {{ printf "%.2f" .total }} € |
+{{- end }}
