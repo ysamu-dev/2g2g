@@ -119,7 +119,7 @@ Le fichier de configuration supporte l'injection dynamique des variables d'envir
 
 ### Formats de fichiers supportés nativement
 En entrée (`from`) comme en sortie (`to.file`), **2g2g** détecte automatiquement le codec selon l'extension :
-**`.json`**, **`.yaml`**, **`.yml`**, **`.jsonl`**, **`.ndjson`**, **`.csv`**, **`.toml`**, **`.xml`**.
+**`.json`**, **`.yaml`**, **`.yml`**, **`.jsonl`**, **`.ndjson`**, **`.csv`**, **`.tsv`**, **`.toml`**, **`.xml`**, **`.ini`**.
 
 ### Structure générale
 
@@ -127,8 +127,9 @@ En entrée (`from`) comme en sortie (`to.file`), **2g2g** détecte automatiqueme
 | :--- | :--- | :--- | :--- |
 | `on_error` | Non | `"strict"` | `"strict"` arrête immédiatement l'exécution à la première erreur ; `"tolerant"` ignore l'élément fautif avec un avertissement. |
 | `dead_letter_file` | Non | — | *(v2.0.0)* Chemin d'un fichier `.jsonl` enregistrant les enregistrements rejetés en mode `"tolerant"`. |
-| `from` | **Oui** | — | Liste de chemins de fichiers ou de patterns *glob* récursifs (`**/*.json`, `data/*.csv`). |
+| `from` | **Oui** | — | Liste de chemins/patterns *glob* (`["data/*.csv"]`) **ou** objet `{ files: ["data/*.csv"], delimiter: ";" }`. |
 | `to.file` | **Oui** | — | Chemin du fichier cible unique généré. |
+| `to.delimiter` | Non | `","` | Délimiteur CSV personnalisé en écriture (ex: `";"` ou `"\|"`). |
 | `to.aggregate` | Non | `"append"` | Stratégie de fusion des sources : `"append"`, `"merge"`, `"upsert"` ou chemin vers un plugin `.wasm`. |
 | `to.template` | Non | — | Chemin vers un fichier template (`.tmpl`) ou chaîne inline Go `text/template` + Sprig pour formater la sortie. |
 | `to.pipeline` | Non | `[]` | Liste ordonnée d'étapes de transformation (`action` + `params`). |
@@ -137,23 +138,22 @@ En entrée (`from`) comme en sortie (`to.file`), **2g2g** détecte automatiqueme
 
 | Action | Paramètres (`params`) | Exemple |
 | :--- | :--- | :--- |
-| **`sort`** | `field` **ou** `expression` **ou** `by` *(requis)*, `order` (`"asc"` ou `"desc"`) | `by: ["name:asc", "age:desc"]` |
-| **`filter`** | `condition` *(expression booléenne `expr` requise)* | `condition: "age >= 18 && active == true"` |
+| **`coerce`** | `fields` *(map `champ: "int"\|"float"\|"bool"\|"string"`, requis)* | `fields: { age: "int", price: "float" }` |
 | **`compute`** | `field` *(requis)*, `expression` *(formule `expr` requise)* | `field: "total_ttc", expression: "price * 1.2"` |
 | **`dedup`** | `field` **ou** `fields` *(requis)*, `keep` (`"first"` ou `"last"`) | `field: "email", keep: "last"` |
-| **`pick`** | `fields` *(liste de clés à conserver, requis)* | `fields: ["id", "email", "total"]` |
-| **`omit`** | `fields` *(liste de clés à supprimer, requis)* | `fields: ["_temp_key", "password"]` |
-| **`rename`** | `mapping` *(map `ancien: nouveau`, requis)* | `mapping: { first_name: "prenom" }` |
 | **`fill`** | `fields` *(map `champ: valeur_defaut`, requis)* | `fields: { role: "guest", country: "FR" }` |
-| **`coerce`** | `fields` *(map `champ: "int"\|"float"\|"bool"\|"string"`, requis)* | `fields: { age: "int", price: "float" }` |
+| **`filter`** | `condition` *(expression booléenne `expr` requise)* | `condition: "age >= 18 && active == true"` |
+| **`flatten`** | `separator` (défaut `"."`), `fields` *(optionnel)*, `max_depth` *(optionnel)* | `separator: "_"` |
+| **`hash`** | `fields` *(requis)*, `algorithm` (`"sha256"\|"sha512"\|"sha1"`), `salt` | `fields: ["email"], algorithm: "sha256"` |
 | **`lookup`** | `from` *(fichier/glob)*, `on` (`"local=externe"`), `as` *(optionnel)* | `from: "clients.csv", on: "client_id=id"` |
 | **`mask`** | `fields` *(requis)*, `replacement` (défaut `"***"`), `keep_last` (défaut `0`) | `fields: ["email", "iban"], keep_last: 4` |
-| **`hash`** | `fields` *(requis)*, `algorithm` (`"sha256"\|"sha512"\|"sha1"`), `salt` | `fields: ["email"], algorithm: "sha256"` |
-| **`flatten`** | `separator` (défaut `"."`), `fields` *(optionnel)*, `max_depth` *(optionnel)* | `separator: "_"` |
-| **`unwind`** | `field` *(champ tableau requis)*, `as` *(nom cible optionnel)* | `field: "tags", as: "tag"` |
+| **`omit`** | `fields` *(liste de clés à supprimer, requis)* | `fields: ["_temp_key", "password"]` |
+| **`pick`** | `fields` *(liste de clés à conserver, requis)* | `fields: ["id", "email", "total"]` |
+| **`rename`** | `mapping` *(map `ancien: nouveau`, requis)* | `mapping: { first_name: "prenom" }` |
+| **`sort`** | `field` **ou** `expression` **ou** `by` *(requis)*, `order` (`"asc"` ou `"desc"`) | `by: ["name:asc", "age:desc"]` |
 | **`summarize`** | `by` *(optionnel)*, `aggregations` (`count`, `sum`, `avg`, `min`, `max`) | `by: ["dept"], aggregations: { n: "count()" }` |
+| **`unwind`** | `field` *(champ tableau requis)*, `as` *(nom cible optionnel)* | `field: "tags", as: "tag"` |
 | **`*.wasm`** | Libres *(transmis en JSON au plugin)* | `action: "./plugins/mask.wasm"` |
-
 ---
 
 ## 💻 Utilisation CLI
@@ -255,7 +255,7 @@ Pour éviter tout dépassement de mémoire (*OOM Kill*) dans des conteneurs ou p
 * [x] **Socle Core (`v1.0.0`) :** CLI Cobra (`run`, `validate`, `completion`, `--version`), codecs JSON & YAML par registre, validation JSON Schema embarquée, moniteur RAM 5×, action `sort` par registre et exécution de plugins WebAssembly via Extism.
 * [x] **Expressions & Nouveaux Formats (`v1.1.0`) :** Intégration de `expr-lang/expr` (`filter`, `compute`, `sort` dynamique), action `dedup`, commande `2g2g list` et support natif CSV, TOML, XML et JSONL.
 * [x] **Templating de sortie (`v1.2.0`) :** Rendu personnalisé via fichier ou chaîne inline (`to.template` et `--to-template`), option `--limit`, syntaxe simplifiée par élément (`text/template` + fonctions Sprig sécurisées) et support global `{{ range . }}`.
-* [x] **Actions natives avancées (`v1.3.0`) :** Boîte à outils déclarative étendue incluant le tri multi-colonnes (`sort` avec `by`), la manipulation de schéma (`pick`, `omit`, `rename`, `fill`), l'enrichissement croisé (`lookup`), la confidentialité RGPD (`mask`, `hash`), le typage et la restructuration (`coerce`, `flatten`, `unwind`) ainsi que l'agrégation (`summarize`).
+* [x] **Actions natives avancées & Formats étendus (`v1.3.0`) :** Boîte à outils déclarative étendue incluant le tri multi-colonnes (`sort` avec `by`), la manipulation de schéma (`pick`, `omit`, `rename`, `fill`), l'enrichissement croisé (`lookup`), la confidentialité RGPD (`mask`, `hash`), le typage et la restructuration (`coerce`, `flatten`, `unwind`), l'agrégation (`summarize`), les délimiteurs CSV personnalisés (`from.delimiter` / `to.delimiter`) et le support natif `.tsv` et `.ini`.
 * [ ] **Scalabilité, Agrégations & Benchmarks (`v2.0.0`) :** `TempFileStore` en streaming MessagePack, commande `2g2g inspect`, journal des rejets (`dead_letter_file`), agrégations `merge` / `upsert` et suite de benchmarks (`testing.B`).
 * [ ] **DRAFT - Connecteurs Bases de Données SQL (`v3.0.0`) :** Extraction par requêtes (`SELECT`) dans `from` et chargement (`insert`, `upsert`, `replace`) dans `to` via des pilotes 100 % pur Go sans CGO (**PostgreSQL**, **MySQL/MariaDB**, **SQLite**).
 
