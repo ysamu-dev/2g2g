@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/ysamu-dev/2g2g",
-  "title": "Configuration Pipeline 2g2g",
-  "description": "Schéma de validation pour les fichiers de configuration YAML de 2g2g (Go2Get + Get2Go).",
+  "title": "Configuration 2g2g",
+  "description": "Schéma de validation déclaratif pour un flux de travail ETL 2g2g (Go2Get + Get2Go).",
   "type": "object",
   "required": ["from", "to"],
   "additionalProperties": false,
@@ -11,12 +11,12 @@
       "type": "string",
       "enum": ["strict", "tolerant"],
       "default": "strict",
-      "description": "Comportement en cas d'erreur : 'strict' arrête tout, 'tolerant' ignore l'élément défectueux."
+      "description": "Comportement face aux erreurs de lecture, de parsing ou d'exécution."
     },
     "dead_letter_file": {
       "type": "string",
       "minLength": 1,
-      "description": "Chemin du fichier .jsonl où enregistrer les éléments rejetés (mode tolerant)."
+      "description": "Chemin du fichier .jsonl enregistrant les éléments rejetés en mode tolerant."
     },
     "from": {
       "type": "array",
@@ -25,7 +25,7 @@
         "type": "string",
         "minLength": 1
       },
-      "description": "Liste de fichiers sources ou de patterns glob (ex: 'data/*.json')."
+      "description": "Liste des fichiers sources ou patterns glob (Go2Get)."
     },
     "to": {
       "type": "object",
@@ -35,28 +35,25 @@
         "file": {
           "type": "string",
           "minLength": 1,
-          "description": "Chemin du fichier de destination."
+          "description": "Chemin du fichier cible unique généré (Get2Go)."
         },
         "template": {
           "type": "string",
           "minLength": 1,
-          "description": "Chemin optionnel vers un template Go (text/template + Sprig) pour formater la sortie."
+          "description": "Chemin vers un fichier template (text/template + Sprig) ou chaîne template inline."
         },
         "aggregate": {
           "type": "string",
+          "minLength": 1,
           "default": "append",
-          "description": "Stratégie d'agrégation ('append', 'merge', 'upsert' ou chemin vers un plugin .wasm).",
-          "anyOf": [
-            { "enum": ["append", "merge", "upsert"] },
-            { "pattern": "\\.wasm$" }
-          ]
+          "description": "Stratégie d'agrégation native ('append', 'merge', 'upsert') ou chemin vers un plugin .wasm."
         },
         "pipeline": {
           "type": "array",
-          "description": "Liste ordonnée d'actions natives ou de plugins Wasm à appliquer sur les données agrégées.",
           "items": {
             "$ref": "#/$defs/step"
-          }
+          },
+          "description": "Liste ordonnée d'étapes de transformation."
         }
       }
     }
@@ -70,12 +67,12 @@
         "action": {
           "type": "string",
           "minLength": 1,
-          "description": "Nom d'une action native (ex: 'sort', 'filter', 'compute', 'dedup') ou chemin vers un fichier .wasm."
+          "description": "Nom d'une action native enregistrée ou chemin vers un fichier .wasm."
         },
         "params": {
           "type": "object",
           "additionalProperties": true,
-          "description": "Paramètres libres transmis à l'action ou au plugin Wasm."
+          "description": "Paramètres libres transmis à l'action native ou au plugin Wasm."
         }
       },
       "allOf": [
@@ -154,7 +151,7 @@
             "properties": {
               "params": {
                 "type": "object",
-                "anyOf": [
+                "oneOf": [
                   { "required": ["field"] },
                   { "required": ["fields"] }
                 ],
@@ -250,6 +247,28 @@
                     "minProperties": 1,
                     "additionalProperties": true
                   }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": { "action": { "const": "lookup" } }
+          },
+          "then": {
+            "required": ["params"],
+            "properties": {
+              "params": {
+                "type": "object",
+                "required": ["from", "on"],
+                "properties": {
+                  "from": { "type": "string", "minLength": 1 },
+                  "on": {
+                    "type": "string",
+                    "pattern": "^[^=\\s]+(=[^=\\s]+)?$"
+                  },
+                  "as": { "type": "string", "minLength": 1 }
                 }
               }
             }

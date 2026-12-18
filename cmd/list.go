@@ -34,6 +34,10 @@ var nativeActionDocs = map[string]actionDoc{
 		Summary: "Keeps only items matching a boolean condition",
 		Example: "- action: filter\n  params:\n    condition: \"age >= 18 && active == true\"",
 	},
+	"lookup": {
+		Summary: "Enriches items by joining with an external file/glob ('from') on 'local=foreign' key ('on')",
+		Example: "- action: lookup\n  params:\n    from: \"data/clients.csv\"\n    on: \"client_id=id\"\n    as: \"client\"",
+	},
 	"omit": {
 		Summary: "Removes the specified list of 'fields' from each item",
 		Example: "- action: omit\n  params:\n    fields: [\"_temp_key\", \"password\"]",
