@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"2g2g/internal/store"
 )
@@ -13,6 +14,12 @@ import (
 type Codec interface {
 	Parse(raw []byte) ([]store.Item, error)
 	Serialize(items []store.Item) ([]byte, error)
+}
+
+// DelimitedCodec est implémenté par les formats acceptant un délimiteur personnalisé (ex: CSV).
+type DelimitedCodec interface {
+	ParseWithComma(raw []byte, comma rune) ([]store.Item, error)
+	SerializeWithComma(items []store.Item, comma rune) ([]byte, error)
 }
 
 var registry = make(map[string]Codec)
@@ -42,18 +49,40 @@ func SupportedExtensions() []string {
 
 // Parse décode les octets bruts selon l'extension fournie.
 func Parse(ext string, raw []byte) ([]store.Item, error) {
+	return ParseWithDelimiter(ext, raw, "")
+}
+
+// ParseWithDelimiter décode les octets bruts en appliquant un délimiteur personnalisé si supporté.
+func ParseWithDelimiter(ext string, raw []byte, delimiter string) ([]store.Item, error) {
 	codec, ok := registry[strings.ToLower(ext)]
 	if !ok {
 		return nil, fmt.Errorf("unsupported input format: %s", ext)
+	}
+	if delimiter != "" {
+		if dc, ok := codec.(DelimitedCodec); ok {
+			r, _ := utf8.DecodeRuneInString(delimiter)
+			return dc.ParseWithComma(raw, r)
+		}
 	}
 	return codec.Parse(raw)
 }
 
 // Serialize encode la liste d'items selon l'extension fournie.
 func Serialize(ext string, items []store.Item) ([]byte, error) {
+	return SerializeWithDelimiter(ext, items, "")
+}
+
+// SerializeWithDelimiter encode la liste d'items en appliquant un délimiteur personnalisé si supporté.
+func SerializeWithDelimiter(ext string, items []store.Item, delimiter string) ([]byte, error) {
 	codec, ok := registry[strings.ToLower(ext)]
 	if !ok {
 		return nil, fmt.Errorf("unsupported output format: %s", ext)
+	}
+	if delimiter != "" {
+		if dc, ok := codec.(DelimitedCodec); ok {
+			r, _ := utf8.DecodeRuneInString(delimiter)
+			return dc.SerializeWithComma(items, r)
+		}
 	}
 	return codec.Serialize(items)
 }

@@ -34,6 +34,18 @@ func TestCSVCodec(t *testing.T) {
 		t.Errorf("expected CSV %q, got %q", expectedCSV, string(out))
 	}
 
+	// Délimiteur personnalisé ';' en lecture et '|' en écriture
+	semiCSV := []byte("name;city\nCharlie;Marseille\n")
+	semiItems, err := ParseWithDelimiter(".csv", semiCSV, ";")
+	if err != nil || len(semiItems) != 1 || semiItems[0]["city"] != "Marseille" {
+		t.Fatalf("unexpected semicolon CSV items: err=%v items=%+v", err, semiItems)
+	}
+
+	pipeOut, err := SerializeWithDelimiter(".csv", semiItems, "|")
+	if err != nil || string(pipeOut) != "city|name\nMarseille|Charlie\n" {
+		t.Fatalf("unexpected pipe CSV output: err=%v out=%q", err, string(pipeOut))
+	}
+
 	// Erreurs CSV mal formé
 	if _, err := Parse(".csv", []byte("a,b\n1\n")); err == nil {
 		t.Error("expected error on malformed CSV row")

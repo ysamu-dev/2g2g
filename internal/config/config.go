@@ -24,14 +24,30 @@ var (
 )
 
 type Config struct {
-	OnError        string   `yaml:"on_error"`         // "strict" (défaut) ou "tolerant"
-	DeadLetterFile string   `yaml:"dead_letter_file"` // Optionnel (mode tolerant)
-	From           []string `yaml:"from"`
-	To             ToConfig `yaml:"to"`
+	OnError        string     `yaml:"on_error"`         // "strict" (défaut) ou "tolerant"
+	DeadLetterFile string     `yaml:"dead_letter_file"` // Optionnel (mode tolerant)
+	From           FromConfig `yaml:"from"`
+	To             ToConfig   `yaml:"to"`
+}
+
+// FromConfig supporte une liste directe de fichiers/globs ou un objet { files, delimiter }.
+type FromConfig struct {
+	Files     []string `yaml:"files"`
+	Delimiter string   `yaml:"delimiter"` // Optionnel (défaut ",")
+}
+
+// UnmarshalYAML permet de décoder 'from' soit depuis une liste YAML, soit depuis un objet { files, delimiter }.
+func (f *FromConfig) UnmarshalYAML(value *yaml.Node) error {
+	if value.Kind == yaml.SequenceNode {
+		return value.Decode(&f.Files)
+	}
+	type rawFrom FromConfig
+	return value.Decode((*rawFrom)(f))
 }
 
 type ToConfig struct {
 	File      string       `yaml:"file"`
+	Delimiter string       `yaml:"delimiter"` // Optionnel (défaut ",")
 	Template  string       `yaml:"template"`  // Optionnel (fichier ou template inline Go text/template + Sprig)
 	Aggregate string       `yaml:"aggregate"` // "append" (défaut), "merge", "upsert" ou plugin .wasm
 	Pipeline  []StepConfig `yaml:"pipeline"`
@@ -110,7 +126,7 @@ func ValidateSchema(rawYAML []byte) error {
 
 // validateSemantics vérifie que les fichiers externes référencés (sources, plugins .wasm, template fichier) existent bien.
 func validateSemantics(cfg *Config) error {
-	for _, pattern := range cfg.From {
+	for _, pattern := range cfg.From.Files {
 		matches, err := doublestar.FilepathGlob(pattern)
 		if err != nil {
 			return fmt.Errorf("invalid source glob pattern (%s): %w", pattern, err)
