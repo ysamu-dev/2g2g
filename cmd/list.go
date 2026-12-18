@@ -70,6 +70,10 @@ var nativeActionDocs = map[string]actionDoc{
 		Summary: "Sorts items by 'field', dynamic 'expression', or multi-column 'by' (e.g. [\"name:asc\", \"age:desc\"])",
 		Example: "- action: sort\n  params:\n    by: [\"name:asc\", \"age:desc\"]",
 	},
+	"summarize": {
+		Summary: "Groups items by 'by' fields and computes 'aggregations' (count, sum, avg, min, max)",
+		Example: "- action: summarize\n  params:\n    by: [\"dept\"]\n    aggregations:\n      total: \"count()\"\n      budget: \"sum(salary)\"",
+	},
 	"unwind": {
 		Summary: "Expands an array 'field' into one item per element (with optional 'as' target field)",
 		Example: "- action: unwind\n  params:\n    field: \"tags\"\n    as: \"tag\"",
