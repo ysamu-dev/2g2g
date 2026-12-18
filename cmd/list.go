@@ -34,6 +34,10 @@ var nativeActionDocs = map[string]actionDoc{
 		Summary: "Keeps only the specified list of 'fields' on each item",
 		Example: "- action: pick\n  params:\n    fields: [\"id\", \"email\", \"total\"]",
 	},
+	"omit": {
+		Summary: "Removes the specified list of 'fields' from each item",
+		Example: "- action: omit\n  params:\n    fields: [\"_temp_key\", \"password\"]",
+	},
 	"sort": {
 		Summary: "Sorts items by 'field', dynamic 'expression', or multi-column 'by' (e.g. [\"name:asc\", \"age:desc\"])",
 		Example: "- action: sort\n  params:\n    by: [\"name:asc\", \"age:desc\"]",
