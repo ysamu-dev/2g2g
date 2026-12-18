@@ -35,6 +35,7 @@ func TestListCommand(t *testing.T) {
 			".jsonl",
 			".ndjson",
 			".toml",
+			".tsv",
 			".xml",
 			".yaml",
 			".yml",
