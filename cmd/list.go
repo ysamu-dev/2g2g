@@ -26,6 +26,10 @@ var nativeActionDocs = map[string]actionDoc{
 		Summary: "Removes duplicate items based on 'field' or 'fields' (keep: first|last)",
 		Example: "- action: dedup\n  params:\n    field: \"email\"\n    keep: \"first\"",
 	},
+	"fill": {
+		Summary: "Fills missing, null, or empty string fields with default values from 'fields'",
+		Example: "- action: fill\n  params:\n    fields:\n      role: \"guest\"\n      country: \"FR\"",
+	},
 	"filter": {
 		Summary: "Keeps only items matching a boolean condition",
 		Example: "- action: filter\n  params:\n    condition: \"age >= 18 && active == true\"",
