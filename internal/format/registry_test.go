@@ -19,7 +19,18 @@ func (mockCodec) Serialize(items []store.Item) ([]byte, error) {
 
 func TestRegistrySupportedAndCustomCodec(t *testing.T) {
 	// Vérifie la liste triée des extensions natives enregistrées par défaut
-	expectedDefault := []string{".csv", ".json", ".jsonl", ".ndjson", ".toml", ".tsv", ".xml", ".yaml", ".yml"}
+	expectedDefault := []string{
+		".csv",
+		".ini",
+		".json",
+		".jsonl",
+		".ndjson",
+		".toml",
+		".tsv",
+		".xml",
+		".yaml",
+		".yml",
+	}
 	if got := SupportedExtensions(); !slices.Equal(got, expectedDefault) {
 		t.Errorf("SupportedExtensions() expected %v, got %v", expectedDefault, got)
 	}

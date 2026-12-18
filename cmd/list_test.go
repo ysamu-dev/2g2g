@@ -31,6 +31,7 @@ func TestListCommand(t *testing.T) {
 		for _, expected := range []string{
 			"SUPPORTED FILE FORMATS",
 			".csv",
+			".ini",
 			".json",
 			".jsonl",
 			".ndjson",
