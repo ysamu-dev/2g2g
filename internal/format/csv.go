@@ -10,19 +10,23 @@ import (
 	"2g2g/internal/store"
 )
 
-type csvCodec struct{}
+type delimitedCodec struct {
+	defaultComma rune
+	label        string
+}
 
 func init() {
-	Register(csvCodec{}, ".csv")
+	Register(delimitedCodec{defaultComma: ',', label: "CSV"}, ".csv")
+	Register(delimitedCodec{defaultComma: '\t', label: "TSV"}, ".tsv")
 }
 
-// Parse lit un fichier CSV avec le délimiteur par défaut (',') et transforme chaque ligne en store.Item.
-func (c csvCodec) Parse(raw []byte) ([]store.Item, error) {
-	return c.ParseWithComma(raw, ',')
+// Parse lit un fichier délimité (CSV ou TSV) avec son séparateur par défaut.
+func (c delimitedCodec) Parse(raw []byte) ([]store.Item, error) {
+	return c.ParseWithComma(raw, c.defaultComma)
 }
 
-// ParseWithComma lit un fichier CSV avec un délimiteur personnalisé.
-func (csvCodec) ParseWithComma(raw []byte, comma rune) ([]store.Item, error) {
+// ParseWithComma lit un fichier délimité avec un séparateur personnalisé.
+func (c delimitedCodec) ParseWithComma(raw []byte, comma rune) ([]store.Item, error) {
 	if len(bytes.TrimSpace(raw)) == 0 {
 		return []store.Item{}, nil
 	}
@@ -32,7 +36,7 @@ func (csvCodec) ParseWithComma(raw []byte, comma rune) ([]store.Item, error) {
 
 	headers, err := reader.Read()
 	if err != nil {
-		return nil, fmt.Errorf("CSV header read error: %w", err)
+		return nil, fmt.Errorf("%s header read error: %w", c.label, err)
 	}
 
 	items := make([]store.Item, 0)
@@ -44,7 +48,7 @@ func (csvCodec) ParseWithComma(raw []byte, comma rune) ([]store.Item, error) {
 			break
 		}
 		if err != nil {
-			return nil, fmt.Errorf("CSV read error at line %d: %w", lineNum, err)
+			return nil, fmt.Errorf("%s read error at line %d: %w", c.label, lineNum, err)
 		}
 
 		item := make(store.Item, len(headers))
@@ -59,13 +63,13 @@ func (csvCodec) ParseWithComma(raw []byte, comma rune) ([]store.Item, error) {
 	return items, nil
 }
 
-// Serialize encode la collection d'items en CSV avec le délimiteur par défaut (',').
-func (c csvCodec) Serialize(items []store.Item) ([]byte, error) {
-	return c.SerializeWithComma(items, ',')
+// Serialize encode la collection d'items avec le séparateur par défaut du format.
+func (c delimitedCodec) Serialize(items []store.Item) ([]byte, error) {
+	return c.SerializeWithComma(items, c.defaultComma)
 }
 
-// SerializeWithComma encode la collection d'items en CSV avec un délimiteur personnalisé.
-func (csvCodec) SerializeWithComma(items []store.Item, comma rune) ([]byte, error) {
+// SerializeWithComma encode la collection d'items avec un séparateur personnalisé.
+func (c delimitedCodec) SerializeWithComma(items []store.Item, comma rune) ([]byte, error) {
 	if len(items) == 0 {
 		return []byte{}, nil
 	}
