@@ -18,6 +18,10 @@ type actionDoc struct {
 }
 
 var nativeActionDocs = map[string]actionDoc{
+	"coerce": {
+		Summary: "Converts specified 'fields' to target types ('int', 'float', 'bool', 'string')",
+		Example: "- action: coerce\n  params:\n    fields:\n      age: \"int\"\n      price: \"float\"",
+	},
 	"compute": {
 		Summary: "Evaluates a dynamic expression and assigns the result to a field",
 		Example: "- action: compute\n  params:\n    field: \"full_name\"\n    expression: \"first_name + ' ' + last_name\"",
