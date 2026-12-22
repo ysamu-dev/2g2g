@@ -3,7 +3,7 @@ package format
 import (
 	"fmt"
 
-	"2g2g/internal/store"
+	"github.com/ysamu-dev/2g2g/internal/store"
 )
 
 // normalize unifie un objet unique ou une liste en []store.Item.

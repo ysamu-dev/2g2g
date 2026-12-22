@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"os"
 
-	"2g2g/internal/config"
-	"2g2g/internal/engine"
-	"2g2g/internal/template"
+	"github.com/ysamu-dev/2g2g/internal/config"
+	"github.com/ysamu-dev/2g2g/internal/engine"
+	"github.com/ysamu-dev/2g2g/internal/template"
 
 	"github.com/spf13/cobra"
 )

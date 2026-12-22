@@ -1,4 +1,4 @@
-module 2g2g
+module github.com/ysamu-dev/2g2g
 
 go 1.26.5
 

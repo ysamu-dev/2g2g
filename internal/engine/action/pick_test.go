@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"2g2g/internal/store"
+	"github.com/ysamu-dev/2g2g/internal/store"
 )
 
 func TestPickAction(t *testing.T) {

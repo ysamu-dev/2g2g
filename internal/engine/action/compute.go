@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"2g2g/internal/store"
+	"github.com/ysamu-dev/2g2g/internal/store"
 
 	"github.com/expr-lang/expr"
 )

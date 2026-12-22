@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"2g2g/internal/engine/action"
-	"2g2g/internal/store"
+	"github.com/ysamu-dev/2g2g/internal/engine/action"
+	"github.com/ysamu-dev/2g2g/internal/store"
 )
 
 func TestListCommand(t *testing.T) {
