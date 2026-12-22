@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"2g2g/internal/store"
+	"github.com/ysamu-dev/2g2g/internal/store"
 )
 
 func TestTSVCodecParseAndSerialize(t *testing.T) {

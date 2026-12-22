@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"2g2g/internal/store"
+	"github.com/ysamu-dev/2g2g/internal/store"
 
 	extism "github.com/extism/go-sdk"
 )

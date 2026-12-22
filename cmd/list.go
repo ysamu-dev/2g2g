@@ -5,8 +5,8 @@ import (
 	"io"
 	"strings"
 
-	"2g2g/internal/engine/action"
-	"2g2g/internal/format"
+	"github.com/ysamu-dev/2g2g/internal/engine/action"
+	"github.com/ysamu-dev/2g2g/internal/format"
 
 	"github.com/spf13/cobra"
 )

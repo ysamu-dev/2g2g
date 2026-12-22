@@ -3,11 +3,12 @@ version: '3'
 vars:
   BINARY_NAME: 2g2g
   DIST_DIR: dist
-  MODULE_PATH: 2g2g
+  # Mis à jour avec le chemin complet GitHub (à passer en .../2g2g/v2 lors de la v2.0.0)
+  MODULE_PATH: github.com/ysamu-dev/2g2g
   # Récupère le dernier tag Git ou utilise 1.0.0 par défaut
   VERSION:
-    sh: git describe --tags 2>/dev/null || echo "1.0.0"
-#    sh: git describe --tags --always --dirty 2>/dev/null || echo "1.0.0"
+    sh: git describe --tags --always --dirty 2>/dev/null || echo "1.0.0"
+  #    sh: git describe --tags 2>/dev/null || echo "1.0.0"
   LDFLAGS: -s -w -X '{{.MODULE_PATH}}/cmd.Version={{.VERSION}}'
 
 tasks:
@@ -27,6 +28,34 @@ tasks:
       - go test -count=1 -v -covermode=atomic -coverprofile="coverage/coverage.out" ./...
       - go tool cover -func="coverage/coverage.out"
       - go tool cover -html="coverage/coverage.out" -o "coverage/coverage.html"
+
+  verify:module:
+    desc: "Vérifie que le module et le binaire sont installables via go install en local"
+    cmds:
+      - |
+        if ! grep -q "^module {{.MODULE_PATH}}$" go.mod; then
+          echo "❌ Erreur : go.mod doit déclarer 'module {{.MODULE_PATH}}'"
+          exit 1
+        fi
+      - go mod tidy
+      - go mod verify
+      - go vet ./...
+      - mkdir -p .tmp-bin
+      - defer: rm -rf .tmp-bin
+      - GOBIN={{.TASKFILE_DIR}}/.tmp-bin go install -ldflags "{{.LDFLAGS}}" .
+      - ./.tmp-bin/{{.BINARY_NAME}}{{exeExt}} --version
+      - echo "✅ Module valide et installable localement"
+
+  verify:remote:
+    desc: "Teste l'installation réelle depuis GitHub (ex: task verify:remote TARGET_VERSION=v1.3.1)"
+    vars:
+      TARGET_VERSION: '{{.TARGET_VERSION | default "latest"}}'
+    cmds:
+      - mkdir -p .tmp-bin
+      - defer: rm -rf .tmp-bin
+      - GOPROXY=direct GOBIN={{.TASKFILE_DIR}}/.tmp-bin go install {{.MODULE_PATH}}@{{.TARGET_VERSION}}
+      - ./.tmp-bin/{{.BINARY_NAME}}{{exeExt}} --version
+      - echo "✅ Installation distante réussie pour {{.MODULE_PATH}}@{{.TARGET_VERSION}}"
 
   build:
     desc: "Compile le binaire {{.BINARY_NAME}} pour votre OS et CPU actuels"

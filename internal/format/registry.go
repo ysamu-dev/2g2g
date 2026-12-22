@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"2g2g/internal/store"
+	"github.com/ysamu-dev/2g2g/internal/store"
 )
 
 // Codec représente un format capable de lire et d'écrire des items pivot.

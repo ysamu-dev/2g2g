@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"2g2g/internal/store"
+	"github.com/ysamu-dev/2g2g/internal/store"
 )
 
 func init() {

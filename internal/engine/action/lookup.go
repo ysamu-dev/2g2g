@@ -7,8 +7,8 @@ import (
 	"os"
 	"strings"
 
-	"2g2g/internal/format"
-	"2g2g/internal/store"
+	"github.com/ysamu-dev/2g2g/internal/format"
+	"github.com/ysamu-dev/2g2g/internal/store"
 
 	"github.com/bmatcuk/doublestar/v4"
 )

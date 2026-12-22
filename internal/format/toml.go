@@ -3,7 +3,7 @@ package format
 import (
 	"fmt"
 
-	"2g2g/internal/store"
+	"github.com/ysamu-dev/2g2g/internal/store"
 
 	"github.com/pelletier/go-toml/v2"
 )

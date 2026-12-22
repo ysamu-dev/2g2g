@@ -7,7 +7,7 @@ import (
 	"io"
 	"sort"
 
-	"2g2g/internal/store"
+	"github.com/ysamu-dev/2g2g/internal/store"
 )
 
 type delimitedCodec struct {
