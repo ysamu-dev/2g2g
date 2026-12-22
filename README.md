@@ -172,6 +172,11 @@ En entrée (`from`) comme en sortie (`to.file`), **2g2g** détecte automatiqueme
 2g2g list actions
 2g2g list expressions
 
+# Afficher la documentation détaillée, tous les paramètres et cas d'usage d'un élément (v1.4.0)
+2g2g list actions sort
+2g2g list formats toml
+2g2g list expressions functions
+
 # Valider un fichier de configuration (silencieux si valide, exit 0)
 2g2g validate config.yaml
 
@@ -256,6 +261,7 @@ Pour éviter tout dépassement de mémoire (*OOM Kill*) dans des conteneurs ou p
 * [x] **Expressions & Nouveaux Formats (`v1.1.0`) :** Intégration de `expr-lang/expr` (`filter`, `compute`, `sort` dynamique), action `dedup`, commande `2g2g list` et support natif CSV, TOML, XML et JSONL.
 * [x] **Templating de sortie (`v1.2.0`) :** Rendu personnalisé via fichier ou chaîne inline (`to.template` et `--to-template`), option `--limit`, syntaxe simplifiée par élément (`text/template` + fonctions Sprig sécurisées) et support global `{{ range . }}`.
 * [x] **Actions natives avancées & Formats étendus (`v1.3.0`) :** Boîte à outils déclarative étendue incluant le tri multi-colonnes (`sort` avec `by`), la manipulation de schéma (`pick`, `omit`, `rename`, `fill`), l'enrichissement croisé (`lookup`), la confidentialité RGPD (`mask`, `hash`), le typage et la restructuration (`coerce`, `flatten`, `unwind`), l'agrégation (`summarize`), les délimiteurs CSV personnalisés (`from.delimiter` / `to.delimiter`) et le support natif `.tsv` et `.ini`.
+* [x] **Documentation CLI interactive (`v1.4.0`) :** Enrichissement de `2g2g list` avec inspection détaillée à 2 niveaux (`2g2g list actions <nom>`, `2g2g list formats <ext>`, `2g2g list expressions <sujet>`), tableaux de paramètres, cas d'usage multiples et auto-complétion shell dynamique.
 * [ ] **Scalabilité, Agrégations & Benchmarks (`v2.0.0`) :** `TempFileStore` en streaming MessagePack, commande `2g2g inspect`, journal des rejets (`dead_letter_file`), agrégations `merge` / `upsert` et suite de benchmarks (`testing.B`).
 * [ ] **DRAFT - Connecteurs Bases de Données SQL (`v3.0.0`) :** Extraction par requêtes (`SELECT`) dans `from` et chargement (`insert`, `upsert`, `replace`) dans `to` via des pilotes 100 % pur Go sans CGO (**PostgreSQL**, **MySQL/MariaDB**, **SQLite**).
 

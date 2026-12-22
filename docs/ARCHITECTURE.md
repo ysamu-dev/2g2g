@@ -18,7 +18,7 @@ Ce document décrit les choix d'architecture internes, le cycle de vie des donn�
 | Composant | Choix Technique | Justification |
 | :--- | :--- | :--- |
 | **Langage Hôte** | **Go 1.26.5+** | Compilation en binaire natif autonome, gestion fine de la mémoire (`runtime/debug`) et concurrence native. |
-| **Interface CLI** | `spf13/cobra` *(sans Viper)* | Structuration claire par sous-commandes (`run`, `validate`, `list`, `completion`), gestion des flags et auto-complétion shell. Viper est écarté car le YAML est un plan d'exécution dynamique. |
+| **Interface CLI** | `spf13/cobra` *(sans Viper)* | Structuration claire par sous-commandes (`run`, `validate`, `list`, `completion`), documentation interactive multi-niveaux (`list <catégorie> <élément>`), gestion des flags et auto-complétion shell dynamique. Viper est écarté car le YAML est un plan d'exécution dynamique. |
 | **Validation Config** | `santhosh-tekuri/jsonschema/v6` | Validation structurelle stricte via un schéma JSON Draft 2020-12 embarqué dans le binaire (`//go:embed`). |
 | **Moteur d'expressions** | `expr-lang/expr` | Compilation en bytecode sécurisée (*sandbox*) pour évaluer des formules de type tableur (`filter`, `compute`, `sort` dynamique) ligne par ligne. |
 | **Runtime Wasm** | `wazero` via `extism/go-sdk` | Machine virtuelle WebAssembly 100 % pur Go, isolation mémoire stricte et abstraction automatique des allocations via Extism. |
@@ -136,7 +136,13 @@ Les plugins sont compilés vers WASI (`plugin.wasm`) depuis n'importe quel langa
 2g2g/
 ├── .github/					 # Workflows Github (CI/CD, Coverage et Release)
 ├── cmd/
-│   ├── list.go                  # Sous-commande `list` (formats, actions, expressions)
+│   ├── list.go                  # Sous-commande `list` (routage 0/1/2 niveaux & complétion dynamique)
+│   ├── list_actions.go          # Documentation détaillée, paramètres & exemples des actions natives/Wasm
+│   ├── list_actions_test.go
+│   ├── list_expressions.go      # Documentation détaillée de la syntaxe expr (operators, functions, examples)
+│   ├── list_expressions_test.go
+│   ├── list_formats.go          # Documentation détaillée des codecs & options de formats
+│   ├── list_formats_test.go
 │   ├── list_test.go
 │   ├── root.go                  # Commande racine Cobra (`2g2g`), flags globaux & Version
 │   ├── root_test.go
