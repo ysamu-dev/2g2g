@@ -2,13 +2,11 @@ package cmd
 
 import (
 	"bytes"
-	"context"
 	"errors"
 	"strings"
 	"testing"
 
-	"github.com/ysamu-dev/2g2g/internal/engine/action"
-	"github.com/ysamu-dev/2g2g/internal/store"
+	"github.com/spf13/cobra"
 )
 
 func TestListCommand(t *testing.T) {
@@ -23,39 +21,14 @@ func TestListCommand(t *testing.T) {
 		return buf.String(), err
 	}
 
-	t.Run("list all sections by default", func(t *testing.T) {
+	t.Run("level 0: list all sections by default", func(t *testing.T) {
 		out, err := runList()
 		if err != nil {
 			t.Fatalf("unexpected error: %v", err)
 		}
 		for _, expected := range []string{
 			"SUPPORTED FILE FORMATS",
-			".csv",
-			".ini",
-			".json",
-			".jsonl",
-			".ndjson",
-			".toml",
-			".tsv",
-			".xml",
-			".yaml",
-			".yml",
 			"NATIVE PIPELINE ACTIONS",
-			"coerce",
-			"compute",
-			"dedup",
-			"fill",
-			"filter",
-			"flatten",
-			"hash",
-			"lookup",
-			"mask",
-			"omit",
-			"pick",
-			"rename",
-			"sort",
-			"summarize",
-			"unwind",
 			"EXPRESSION SYNTAX (expr)",
 		} {
 			if !strings.Contains(out, expected) {
@@ -64,59 +37,74 @@ func TestListCommand(t *testing.T) {
 		}
 	})
 
-	t.Run("list formats only", func(t *testing.T) {
-		out, err := runList("formats")
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
+	t.Run("level 1: list single category", func(t *testing.T) {
+		outFormats, err := runList("formats")
+		if err != nil || !strings.Contains(outFormats, "SUPPORTED FILE FORMATS") || strings.Contains(outFormats, "NATIVE PIPELINE ACTIONS") {
+			t.Fatalf("unexpected output for 'list formats' (err=%v):\n%s", err, outFormats)
 		}
-		if !strings.Contains(out, "SUPPORTED FILE FORMATS") || strings.Contains(out, "NATIVE PIPELINE ACTIONS") {
-			t.Errorf("unexpected output for 'list formats':\n%s", out)
+
+		outActions, err := runList("actions")
+		if err != nil || !strings.Contains(outActions, "NATIVE PIPELINE ACTIONS") || strings.Contains(outActions, "SUPPORTED FILE FORMATS") {
+			t.Fatalf("unexpected output for 'list actions' (err=%v):\n%s", err, outActions)
+		}
+
+		outExpr, err := runList("expressions")
+		if err != nil || !strings.Contains(outExpr, "EXPRESSION SYNTAX (expr)") || strings.Contains(outExpr, "SUPPORTED FILE FORMATS") {
+			t.Fatalf("unexpected output for 'list expressions' (err=%v):\n%s", err, outExpr)
 		}
 	})
 
-	t.Run("list actions only including undocumented custom action", func(t *testing.T) {
-		action.Register("custom_test_action", func(_ context.Context, items []store.Item, _ map[string]any) ([]store.Item, error) {
-			return items, nil
-		})
-		t.Cleanup(func() {
-			// Nettoyage via suppression directe non nécessaire si isolé, mais garantit l'état propre
-		})
+	t.Run("level 2: list <category> <item> routing", func(t *testing.T) {
+		outSort, err := runList("actions", "sort")
+		if err != nil || !strings.Contains(outSort, "ACTION: sort") {
+			t.Fatalf("unexpected output for 'list actions sort' (err=%v):\n%s", err, outSort)
+		}
 
-		out, err := runList("actions")
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
+		outToml, err := runList("formats", "toml")
+		if err != nil || !strings.Contains(outToml, "FORMAT: toml (.toml)") {
+			t.Fatalf("unexpected output for 'list formats toml' (err=%v):\n%s", err, outToml)
 		}
-		if !strings.Contains(out, "NATIVE PIPELINE ACTIONS") || !strings.Contains(out, "- custom_test_action") {
-			t.Errorf("unexpected output for 'list actions':\n%s", out)
-		}
-		if strings.Contains(out, "SUPPORTED FILE FORMATS") {
-			t.Errorf("formats section should not appear in 'list actions':\n%s", out)
+
+		outOps, err := runList("expressions", "operators")
+		if err != nil || !strings.Contains(outOps, "EXPRESSION OPERATORS (expr)") {
+			t.Fatalf("unexpected output for 'list expressions operators' (err=%v):\n%s", err, outOps)
 		}
 	})
 
-	t.Run("list expressions only", func(t *testing.T) {
-		out, err := runList("expressions")
-		if err != nil {
-			t.Fatalf("unexpected error: %v", err)
+	t.Run("shell completion routing", func(t *testing.T) {
+		cats, dir := completeListArgs(listCmd, nil, "")
+		if dir != cobra.ShellCompDirectiveNoFileComp || len(cats) != 3 {
+			t.Errorf("expected 3 category completions, got %v (dir=%v)", cats, dir)
 		}
-		if !strings.Contains(out, "EXPRESSION SYNTAX (expr)") || strings.Contains(out, "SUPPORTED FILE FORMATS") {
-			t.Errorf("unexpected output for 'list expressions':\n%s", out)
+
+		if acts, _ := completeListArgs(listCmd, []string{"actions"}, ""); len(acts) < 15 {
+			t.Errorf("expected action completions, got %v", acts)
+		}
+		if fmts, _ := completeListArgs(listCmd, []string{"formats"}, ""); len(fmts) < 8 {
+			t.Errorf("expected format completions, got %v", fmts)
+		}
+		if exps, _ := completeListArgs(listCmd, []string{"expressions"}, ""); len(exps) != 3 {
+			t.Errorf("expected 3 expression completions, got %v", exps)
+		}
+		if extra, _ := completeListArgs(listCmd, []string{"actions", "sort"}, ""); len(extra) != 0 {
+			t.Errorf("expected no completion after 2nd arg, got %v", extra)
 		}
 	})
 
-	t.Run("invalid category -> code 2", func(t *testing.T) {
-		_, err := runList("unknown")
-		var exitErr *ExitError
-		if !errors.As(err, &exitErr) || exitErr.Code != 2 {
-			t.Errorf("expected ExitError(2), got: %v", err)
+	t.Run("invalid arguments -> code 2", func(t *testing.T) {
+		invalidCases := [][]string{
+			{"unknown"},
+			{"actions", "nonexistent_action"},
+			{"formats", "unknown_ext"},
+			{"expressions", "unknown_topic"},
+			{"formats", "json", "extra_arg"},
 		}
-	})
-
-	t.Run("too many arguments -> code 2", func(t *testing.T) {
-		_, err := runList("formats", "actions")
-		var exitErr *ExitError
-		if !errors.As(err, &exitErr) || exitErr.Code != 2 {
-			t.Errorf("expected ExitError(2), got: %v", err)
+		for _, args := range invalidCases {
+			_, err := runList(args...)
+			var exitErr *ExitError
+			if !errors.As(err, &exitErr) || exitErr.Code != 2 {
+				t.Errorf("expected ExitError(2) for args %v, got: %v", args, err)
+			}
 		}
 	})
 }

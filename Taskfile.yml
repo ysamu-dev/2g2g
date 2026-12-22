@@ -3,12 +3,12 @@ version: '3'
 vars:
   BINARY_NAME: 2g2g
   DIST_DIR: dist
-  # Mis à jour avec le chemin complet GitHub (à passer en .../2g2g/v2 lors de la v2.0.0)
+  # (à passer en .../2g2g/v2 lors de la v2.0.0)
   MODULE_PATH: github.com/ysamu-dev/2g2g
   # Récupère le dernier tag Git ou utilise 1.0.0 par défaut
   VERSION:
-    sh: git describe --tags --always --dirty 2>/dev/null || echo "1.0.0"
-  #    sh: git describe --tags 2>/dev/null || echo "1.0.0"
+    sh: git describe --tags --always --dirty 2>/dev/null || echo "v1.0.0"
+  #    sh: git describe --tags 2>/dev/null || echo "v1.0.0"
   LDFLAGS: -s -w -X '{{.MODULE_PATH}}/cmd.Version={{.VERSION}}'
 
 tasks:
