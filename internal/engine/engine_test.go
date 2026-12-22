@@ -173,14 +173,43 @@ func TestEngineErrors(t *testing.T) {
 		}
 	})
 
-	t.Run("memory budget overflow", func(t *testing.T) {
+	t.Run("automatic disk spill when memory budget is exceeded", func(t *testing.T) {
+		outSpill := filepath.Join(tmpDir, "out_spill.json")
 		cfg := &config.Config{
 			From: config.FromConfig{Files: []string{validSrc}},
-			To:   config.ToConfig{File: filepath.Join(tmpDir, "out.json")},
+			To:   config.ToConfig{File: outSpill},
 		}
-		err := Run(cfg, Options{MaxMemory: 1 * 1024 * 1024})
-		if err == nil || !strings.Contains(err.Error(), "memory threshold exceeded") {
-			t.Errorf("expected memory overflow error, got: %v", err)
+		// Budget minuscule (100 octets) -> bascule automatiquement sur TempFileStore MessagePack
+		if err := Run(cfg, Options{MaxMemory: 100, Verbose: true}); err != nil {
+			t.Fatalf("expected pipeline to succeed via disk spill, got error: %v", err)
+		}
+		rawOut, err := os.ReadFile(outSpill)
+		if err != nil {
+			t.Fatalf("expected output file after disk spill: %v", err)
+		}
+		res, err := format.Parse(".json", rawOut)
+		if err != nil || len(res) != 1 {
+			t.Fatalf("unexpected output after disk spill: res=%+v err=%v", res, err)
+		}
+	})
+
+	t.Run("spill to disk failure returns error", func(t *testing.T) {
+		origNewStore := newStore
+		t.Cleanup(func() { newStore = origNewStore })
+
+		newStore = func(maxMemory uint64) engineStore {
+			hs := store.NewHybridStore(maxMemory)
+			hs.SetTempDir(filepath.Join(tmpDir, "missing_temp_dir"))
+			return hs
+		}
+
+		cfg := &config.Config{
+			From: config.FromConfig{Files: []string{validSrc}},
+			To:   config.ToConfig{File: filepath.Join(tmpDir, "out_fail.json")},
+		}
+		err := Run(cfg, Options{MaxMemory: 100})
+		if err == nil || !strings.Contains(err.Error(), "spill to disk failed") {
+			t.Errorf("expected spill to disk error, got: %v", err)
 		}
 	})
 
@@ -315,8 +344,9 @@ func TestEngineTemplateRendering(t *testing.T) {
 
 type failingStore struct {
 	engineStore
-	appendErr error
-	allErr    error
+	appendErr  error
+	allErr     error
+	replaceErr error
 }
 
 func (f *failingStore) Append(items []store.Item) error {
@@ -331,6 +361,13 @@ func (f *failingStore) All() ([]store.Item, error) {
 		return nil, f.allErr
 	}
 	return f.engineStore.All()
+}
+
+func (f *failingStore) Replace(items []store.Item) error {
+	if f.replaceErr != nil {
+		return f.replaceErr
+	}
+	return f.engineStore.Replace(items)
 }
 
 func TestEngineStoreErrors(t *testing.T) {
@@ -369,6 +406,19 @@ func TestEngineStoreErrors(t *testing.T) {
 		err := Run(cfg, Options{MaxMemory: testDefaultMem})
 		if err == nil || !strings.Contains(err.Error(), "simulated All error") {
 			t.Errorf("expected All error, got: %v", err)
+		}
+	})
+
+	t.Run("st.Replace error", func(t *testing.T) {
+		newStore = func(maxMemory uint64) engineStore {
+			return &failingStore{
+				engineStore: store.NewMemoryStore(maxMemory),
+				replaceErr:  fmt.Errorf("simulated Replace error"),
+			}
+		}
+		err := Run(cfg, Options{MaxMemory: testDefaultMem})
+		if err == nil || !strings.Contains(err.Error(), "simulated Replace error") {
+			t.Errorf("expected Replace error, got: %v", err)
 		}
 	})
 }

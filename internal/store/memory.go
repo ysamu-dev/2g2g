@@ -6,17 +6,6 @@ import (
 	"runtime"
 )
 
-// Item représente un enregistrement pivot générique
-type Item map[string]any
-
-// Store abstrait le stockage intermédiaire (RAM en V1, TempFileStore MessagePack en V2)
-type Store interface {
-	Append(items []Item) error
-	All() ([]Item, error)
-	Replace(items []Item) error
-	Close() error
-}
-
 type MemoryStore struct {
 	items           []Item
 	memoryThreshold uint64
@@ -31,6 +20,22 @@ func NewMemoryStore(maxMemoryBytes uint64) *MemoryStore {
 	}
 }
 
+// CheckMemory vérifie si l'allocation estimée fait dépasser le seuil de 70 %.
+func (s *MemoryStore) CheckMemory(estimatedBytes uint64) error {
+	if s.memoryThreshold == 0 {
+		return nil
+	}
+
+	var m runtime.MemStats
+	runtime.ReadMemStats(&m)
+
+	if (m.HeapAlloc + estimatedBytes) > s.memoryThreshold {
+		return fmt.Errorf("memory threshold exceeded (estimated: %d Mo, threshold: %d Mo)",
+			(m.HeapAlloc+estimatedBytes)/(1024*1024), s.memoryThreshold/(1024*1024))
+	}
+	return nil
+}
+
 // CheckFileMemory applique la formule : HeapAlloc + (S * 5)
 func (s *MemoryStore) CheckFileMemory(filePath string) error {
 	info, err := os.Stat(filePath)
@@ -38,13 +43,9 @@ func (s *MemoryStore) CheckFileMemory(filePath string) error {
 		return err
 	}
 
-	var m runtime.MemStats
-	runtime.ReadMemStats(&m)
-
 	estimatedNeed := uint64(info.Size()) * 5
-	if s.memoryThreshold > 0 && (m.HeapAlloc+estimatedNeed) > s.memoryThreshold {
-		return fmt.Errorf("memory threshold exceeded for %s (estimated: %d Mo, threshold: %d Mo)",
-			filePath, (m.HeapAlloc+estimatedNeed)/(1024*1024), s.memoryThreshold/(1024*1024))
+	if err := s.CheckMemory(estimatedNeed); err != nil {
+		return fmt.Errorf("%s: %w", filePath, err)
 	}
 	return nil
 }
@@ -58,9 +59,22 @@ func (s *MemoryStore) All() ([]Item, error) {
 	return s.items, nil
 }
 
+func (s *MemoryStore) Each(fn func(Item) error) error {
+	for _, item := range s.items {
+		if err := fn(item); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (s *MemoryStore) Replace(items []Item) error {
 	s.items = items
 	return nil
+}
+
+func (s *MemoryStore) Len() int {
+	return len(s.items)
 }
 
 func (s *MemoryStore) Close() error {

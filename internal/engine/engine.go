@@ -29,13 +29,18 @@ type engineStore interface {
 }
 
 var newStore = func(maxMemory uint64) engineStore {
-	return store.NewMemoryStore(maxMemory)
+	return store.NewHybridStore(maxMemory)
 }
 
 func Run(cfg *config.Config, opts Options) error {
 	ctx := context.Background()
 
 	st := newStore(opts.MaxMemory)
+	if hs, ok := st.(*store.HybridStore); ok && opts.Verbose {
+		hs.OnSpill(func(path string) {
+			fmt.Fprintf(os.Stderr, "[Store] Memory threshold reached, spilling to %s...\n", path)
+		})
+	}
 	defer st.Close()
 
 	// 1. Go2Get : Résolution des globs et extraction
@@ -96,7 +101,9 @@ func Run(cfg *config.Config, opts Options) error {
 	if opts.Limit > 0 && len(items) > opts.Limit {
 		items = items[:opts.Limit]
 	}
-	_ = st.Replace(items)
+	if err := st.Replace(items); err != nil {
+		return err
+	}
 
 	// 3. Get2Go : Rendu template ou sérialisation native, puis écriture (ou stdout en --dry-run)
 	activeTemplate := cfg.To.Template
