@@ -1,6 +1,7 @@
 package store
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -12,6 +13,23 @@ func TestMemoryStoreCRUD(t *testing.T) {
 
 	if err := st.Append([]Item{{"id": 1}, {"id": 2}}); err != nil {
 		t.Fatalf("Append error: %v", err)
+	}
+	if st.Len() != 2 {
+		t.Fatalf("expected Len() == 2, got %d", st.Len())
+	}
+
+	var visited []any
+	if err := st.Each(func(item Item) error {
+		visited = append(visited, item["id"])
+		return nil
+	}); err != nil || len(visited) != 2 {
+		t.Fatalf("Each failed: visited=%v err=%v", visited, err)
+	}
+
+	// Vérifie la propagation d'erreur dans Each
+	sentinel := errors.New("stop iteration")
+	if err := st.Each(func(_ Item) error { return sentinel }); !errors.Is(err, sentinel) {
+		t.Errorf("expected sentinel error from Each, got %v", err)
 	}
 
 	items, err := st.All()
@@ -53,5 +71,11 @@ func TestCheckFileMemoryThreshold(t *testing.T) {
 	// Cas 3 : Fichier inexistant -> doit retourner une erreur os.Stat
 	if err := stLarge.CheckFileMemory(filepath.Join(tmpDir, "missing.json")); err == nil {
 		t.Error("an error was expected for a missing file")
+	}
+
+	// Cas 4 : Budget 0 (illimité) -> ne doit jamais bloquer
+	stUnlimited := NewMemoryStore(0)
+	if err := stUnlimited.CheckFileMemory(sampleFile); err != nil {
+		t.Errorf("expected unlimited budget (0) not to fail: %v", err)
 	}
 }

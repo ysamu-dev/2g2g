@@ -248,10 +248,10 @@ Chaque plugin reçoit un objet JSON sur son entrée standard Extism et renvoie l
 
 ## ⚡ Gestion mémoire et performance
 
-Pour éviter tout dépassement de mémoire (*OOM Kill*) dans des conteneurs ou pipelines CI/CD contraints tout en conservant la vitesse maximale de la RAM :
+Pour éviter tout dépassement mémoire (OOM Kill) tout en gardant la rapidité de la RAM :
 
-* **Estimation préventive (facteur 5×) :** Avant de charger chaque fichier source de taille S, le moteur vérifie que `HeapAlloc + (S * 5)` reste sous **70 %** du budget fixé par `--max-memory` (256 Mo par défaut).
-* **Stockage pivot hybride :** Les données sont traitées en mémoire (`MemoryStore`), avec bascule sur disque en streaming binaire **MessagePack** (`TempFileStore`) pour les jeux de données volumineux *(v2.0.0)*.
+* **Contrôle préventif (5×) :** Avant de lire chaque source de taille `S`, le moteur vérifie que `HeapAlloc + (S * 5)` reste sous **70 %** du plafond `--max-memory` (256 Mo par défaut).
+* **Stockage hybride (`HybridStore`) :** Le traitement démarre en RAM (`MemoryStore`) et bascule automatiquement sur disque en streaming binaire **MessagePack** (`TempFileStore`) dès que le seuil est franchi, avec nettoyage garanti en fin d'exécution.
 
 ---
 
@@ -262,7 +262,10 @@ Pour éviter tout dépassement de mémoire (*OOM Kill*) dans des conteneurs ou p
 * [x] **Templating de sortie (`v1.2.0`) :** Rendu personnalisé via fichier ou chaîne inline (`to.template` et `--to-template`), option `--limit`, syntaxe simplifiée par élément (`text/template` + fonctions Sprig sécurisées) et support global `{{ range . }}`.
 * [x] **Actions natives avancées & Formats étendus (`v1.3.0`) :** Boîte à outils déclarative étendue incluant le tri multi-colonnes (`sort` avec `by`), la manipulation de schéma (`pick`, `omit`, `rename`, `fill`), l'enrichissement croisé (`lookup`), la confidentialité RGPD (`mask`, `hash`), le typage et la restructuration (`coerce`, `flatten`, `unwind`), l'agrégation (`summarize`), les délimiteurs CSV personnalisés (`from.delimiter` / `to.delimiter`) et le support natif `.tsv` et `.ini`.
 * [x] **Documentation CLI interactive (`v1.4.0`) :** Enrichissement de `2g2g list` avec inspection détaillée à 2 niveaux (`2g2g list actions <nom>`, `2g2g list formats <ext>`, `2g2g list expressions <sujet>`), tableaux de paramètres, cas d'usage multiples et auto-complétion shell dynamique.
-* [ ] **Scalabilité, Agrégations & Benchmarks (`v2.0.0`) :** `TempFileStore` en streaming MessagePack, commande `2g2g inspect`, journal des rejets (`dead_letter_file`), agrégations `merge` / `upsert` et suite de benchmarks (`testing.B`).
+* [ ] **Scalabilité Disque & Benchmarks (`v2.0.0`) :** Abstraction du stockage pivot (`Store`), débordement automatique sur disque `TempFileStore` en streaming binaire **MessagePack** au-delà de 70 % du budget RAM et suite de benchmarks (`testing.B`).
+* [ ] **Observabilité & Inspection (`v2.1.0`) :** Commande `2g2g inspect <fichier.msgpack>` pour décoder en streaming les fichiers temporaires vers du JSONL lisible et option `--keep-temp` sur `run`.
+* [ ] **Résilience & Journal des rejets (`v2.2.0`) :** Support de `dead_letter_file` pour enregistrer en streaming `.jsonl` les enregistrements et fichiers en échec lors d'une exécution en mode `on_error: "tolerant"`.
+* [ ] **Agrégations avancées (`v2.3.0`) :** Stratégies de fusion `merge` et `upsert` sur `to.aggregate` compatibles avec le stockage hybride mémoire/disque.
 * [ ] **DRAFT - Connecteurs Bases de Données SQL (`v3.0.0`) :** Extraction par requêtes (`SELECT`) dans `from` et chargement (`insert`, `upsert`, `replace`) dans `to` via des pilotes 100 % pur Go sans CGO (**PostgreSQL**, **MySQL/MariaDB**, **SQLite**).
 
 ---

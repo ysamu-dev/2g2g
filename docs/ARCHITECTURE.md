@@ -24,7 +24,7 @@ Ce document décrit les choix d'architecture internes, le cycle de vie des donn�
 | **Runtime Wasm** | `wazero` via `extism/go-sdk` | Machine virtuelle WebAssembly 100 % pur Go, isolation mémoire stricte et abstraction automatique des allocations via Extism. |
 | **Templating** | `text/template` + `Masterminds/sprig/v3` | Rendu natif personnalisé (fichier ou inline) avec helpers Sprig sécurisés (fonctions `env` et `expandenv` désactivées). |
 | **Formats & Globs** | `bmatcuk/doublestar/v4`, `gopkg.in/yaml.v3`, `pelletier/go-toml/v2` + stdlib | Support des globs récursifs (`**/*.json`) et parsing/sérialisation natifs (JSON, YAML, CSV, TOML, XML, JSONL). |
-| **Stockage Disque** *(v2.0.0)* | `vmihailenco/msgpack/v5` | Format binaire auto-descriptif supportant le streaming continu (`io.Reader`/`io.Writer`) pour le débordement disque et la commande `inspect`. |
+| **Stockage Disque** | `vmihailenco/msgpack/v5` | Format binaire auto-descriptif en streaming continu (`bufio` + `io.ReadWriteSeeker`) utilisé par `TempFileStore` et `HybridStore` lors du débordement disque. |
 
 ---
 
@@ -91,18 +91,18 @@ Pour éviter tout couplage fort ou `switch` monolithique lors de l'ajout de fonc
 
 Pour éviter les dépassements de mémoire (*OOM Killer*) sur des environnements contraints (CI/CD, conteneurs Docker) tout en conservant la vitesse maximale de la RAM :
 
-### Estimation préventive (Facteur 5×)
-Avant de charger chaque fichier source de taille disque S, le moteur évalue l'empreinte mémoire estimée :
+### Estimation préventive et bascule `HybridStore` (Facteur 5×)
+Avant de charger chaque source de taille `S`, `HybridStore` évalue l'empreinte mémoire :
 
 \[\text{Mémoire estimée} = \text{HeapAlloc} + (S \times 5)\]
 
-* **`HeapAlloc`** : Mémoire actuellement allouée sur le tas Go (`runtime.ReadMemStats`).
-* **Facteur `5`** : Marge de sécurité couvrant l'expansion d'un fichier texte (JSON/YAML/CSV) en arbre d'objets dynamiques Go (`map[string]any`).
-* **Seuil de bascule :** Fixé à **70 %** du budget alloué (`--max-memory` / `debug.SetMemoryLimit`). Au-delà de ce seuil, le moteur bascule du `MemoryStore` vers le stockage disque `TempFileStore` *(v2.0.0)*.
+* **`HeapAlloc` :** Mémoire active sur le tas Go (`runtime.ReadMemStats`).
+* **Facteur `5` :** Marge couvrant l'expansion d'un fichier texte en arbre `map[string]any`.
+* **Seuil à 70 % :** Dès que le budget `--max-memory` dépasse 70 %, `HybridStore` migre les items déjà en `MemoryStore` vers un `TempFileStore` (`.msgpack` dans `os.TempDir()`), libère la RAM (`runtime.GC()`) et poursuit en streaming disque jusqu'au `Close()` automatique.
 
-### Passerelle disque MessagePack ↔ JSONL *(v2.0.0)*
-* **Stockage temporaire (`.msgpack`) :** Les enregistrements sont sérialisés en flux continu au format binaire **MessagePack** dans `os.TempDir()`, offrant une compacité supérieure de 30 à 50 % par rapport au JSON.
-* **Inspection & Rejets (`.jsonl`) :** Une passerelle streaming convertit à la volée le flux binaire en **JSON Lines** lisible pour alimenter le fichier de rejets (`dead_letter_file`) ou la commande `2g2g inspect`.
+### Flux MessagePack et évolution vers l'inspection
+* **Streaming binaire (`.msgpack`) :** Chaque `store.Item` est encodé séquentiellement via `bufio.Writer` et relu item par item via `Each(fn)` sans recharger tout le fichier en RAM.
+* **Passerelle JSONL *(v2.1.0 / v2.2.0)* :** L'itérateur `Each(fn)` alimentera directement la commande `2g2g inspect` et le journal de rejets `dead_letter_file`.
 
 ---
 
@@ -222,8 +222,13 @@ Les plugins sont compilés vers WASI (`plugin.wasm`) depuis n'importe quel langa
 │   │   ├── yaml.go              # Codec .yaml / .yml
 │   │   └── yaml_test.go
 │   ├── store/
+│   │   ├── hybrid.go            # Orchestrateur hybride RAM -> Disque au seuil de 70 %
+│   │   ├── hybrid_test.go
 │   │   ├── memory.go            # Stockage RAM + contrôle préventif 5x
-│   │   └── memory_test.go
+│   │   ├── memory_test.go
+│   │   ├── store.go             # Types pivot (Item) & interface streaming Store
+│   │   ├── tempfile.go          # Stockage disque en streaming binaire MessagePack
+│   │   └── tempfile_test.go
 │   ├── template/
 │   │   ├── render.go            # Moteur text/template + Sprig sécurisé (élément / global)
 │   │   └── render_test.go
