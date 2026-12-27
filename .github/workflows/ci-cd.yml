@@ -22,6 +22,10 @@ jobs:
         # Problem with macOS runner
         os: [ubuntu-latest, windows-latest]
     steps:
+      - name: Disable autocrlf on Windows
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+
       - name: Checkout code
         uses: actions/checkout@v7
 
