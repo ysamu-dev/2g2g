@@ -15,19 +15,17 @@ tasks:
   default:
     deps: [build]
 
-  test:
-    desc: "Lance l'ensemble des tests unitaires et d'intégration"
+  verify:vulnerability:
+    desc: "Vérifie les vulnérabilité via l'outil govulncheck"
     cmds:
-      - go test -count=1 -v ./...
+      - go tool govulncheck ./...
 
-  coverage:
-    desc: "Calcule le code coverage et affiche le détail par fonction"
+  verify:lint:
+    desc: "Analyse statique du code (meta linter)"
     cmds:
-      - '[ -d coverage ] && rm -rf coverage || true'
-      - mkdir coverage
-      - go test -count=1 -v -covermode=atomic -coverprofile="coverage/coverage.out" ./...
-      - go tool cover -func="coverage/coverage.out"
-      - go tool cover -html="coverage/coverage.out" -o "coverage/coverage.html"
+      - '[ -d lint ] && rm -rf lint || true'
+      - mkdir lint
+      - golangci-lint run -c .github/.golangci.yml --output.text.path=stdout --output.html.path="../lint/report.html"
 
   verify:module:
     desc: "Vérifie que le module et le binaire sont installables via go install en local"
@@ -56,6 +54,34 @@ tasks:
       - GOPROXY=direct GOBIN={{.TASKFILE_DIR}}/.tmp-bin go install {{.MODULE_PATH}}@{{.TARGET_VERSION}}
       - ./.tmp-bin/{{.BINARY_NAME}}{{exeExt}} --version
       - echo "✅ Installation distante réussie pour {{.MODULE_PATH}}@{{.TARGET_VERSION}}"
+
+  verify:all:
+    desc:
+    cmds:
+      - task verify:vulnerability
+      - task verify:lint
+      - |
+        {{if eq .CLI_ARGS "remote"}}
+          echo "Lancement des vérifications DISTANTES..."
+          task verify:remote
+        {{else}}
+          echo "Lancement des vérifications LOCALES..."
+          task verify:module
+        {{end}}
+
+  test:
+    desc: "Lance l'ensemble des tests unitaires et d'intégration"
+    cmds:
+      - go test -count=1 -v ./...
+
+  coverage:
+    desc: "Calcule le code coverage et affiche le détail par fonction"
+    cmds:
+      - '[ -d coverage ] && rm -rf coverage || true'
+      - mkdir coverage
+      - go test -count=1 -v -covermode=atomic -coverprofile="coverage/coverage.out" ./...
+      - go tool cover -func="coverage/coverage.out"
+      - go tool cover -html="coverage/coverage.out" -o "coverage/coverage.html"
 
   build:
     desc: "Compile le binaire {{.BINARY_NAME}} pour votre OS et CPU actuels"

@@ -11,13 +11,14 @@
 /bin/
 /dist/
 
-# Fichiers de test et de couverture
+# Fichiers de test, de couverture et de vérification
 *.test
 *.out
 coverage.txt
 /coverage/
 /examples/*/output/
 /examples/plugins/*.wasm
+/lint/
 
 # Variables d'environnement et secrets
 .env

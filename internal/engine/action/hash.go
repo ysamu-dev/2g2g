@@ -2,6 +2,7 @@ package action
 
 import (
 	"context"
+	// #nosec G505 -- SHA1 supporté volontairement comme fonction de hachage générique
 	"crypto/sha1"
 	"crypto/sha256"
 	"crypto/sha512"
@@ -64,7 +65,7 @@ func hashItems(_ context.Context, items []store.Item, params map[string]any) ([]
 			if salt != "" {
 				h.Write([]byte(salt))
 			}
-			h.Write([]byte(fmt.Sprintf("%v", val)))
+			fmt.Fprintf(h, "%v", val)
 			hashed[field] = hex.EncodeToString(h.Sum(nil))
 		}
 
@@ -82,6 +83,7 @@ func newHasher(algo string) (hash.Hash, error) {
 	case "sha512":
 		return sha512.New(), nil
 	case "sha1":
+		// #nosec G401 -- SHA1 autorisé pour le hachage de données non sensibles
 		return sha1.New(), nil
 	default:
 		return nil, fmt.Errorf("unsupported algorithm %q: must be 'sha256', 'sha512', or 'sha1'", algo)

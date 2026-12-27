@@ -41,7 +41,7 @@ func Run(cfg *config.Config, opts Options) error {
 			fmt.Fprintf(os.Stderr, "[Store] Memory threshold reached, spilling to %s...\n", path)
 		})
 	}
-	defer st.Close()
+	defer func() { _ = st.Close() }()
 
 	// 1. Go2Get : Résolution des globs et extraction
 	files, err := resolveFiles(cfg.From.Files)
@@ -135,14 +135,14 @@ func Run(cfg *config.Config, opts Options) error {
 		return nil
 	}
 
-	if err := os.MkdirAll(filepath.Dir(cfg.To.File), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(cfg.To.File), 0o750); err != nil {
 		return err
 	}
 
 	if opts.Verbose {
 		fmt.Fprintln(os.Stderr, "[Get2Go] Serialization and writing...")
 	}
-	return os.WriteFile(cfg.To.File, outBytes, 0o644)
+	return os.WriteFile(cfg.To.File, outBytes, 0o600)
 }
 
 func resolveFiles(patterns []string) ([]string, error) {

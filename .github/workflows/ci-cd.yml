@@ -22,27 +22,38 @@ jobs:
         # Problem with macOS runner
         os: [ubuntu-latest, windows-latest]
     steps:
+      - name: Disable autocrlf on Windows
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+
       - name: Checkout code
         uses: actions/checkout@v7
 
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
-          go-version: '1.26.5'
-          cache: true
+          go-version-file: 'go.mod'
 
       - name: Setup Task
         uses: arduino/setup-task@v3
         with:
           version: 3.x
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Verify formatting & vet
-        run: |
-          gofmt -l .
-          go vet ./...
+      - name: Install golangci-lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.16
+          install-only: true
+
+      - name: Verify vulnerabilities
+        run: task verify:vulnerability
+
+      - name: Verify formatting
+        run: task verify:lint
 
       - name: Run tests
-        run: go test -count=1 -v ./...
+        run: task test
 
       - name: Verify build
         run: task build
