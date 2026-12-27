@@ -31,28 +31,18 @@ jobs:
           go-version: '1.26.5'
           cache: true
 
-#      - name: Setup Task
-#        uses: arduino/setup-task@v3
-#        with:
-#          version: 3.x
-      - name: Install Task
-        uses: go-task/setup-task@v2
+      - name: Setup Task
+        uses: arduino/setup-task@v3
         with:
-          version: 2.x
+          version: 3.x
           repo-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Verify vulnerabilities
         run: task verify:vulnerability
 
-#      - name: Verify formatting & vet
-#        run: |
-#          gofmt -l .
-#          go vet ./...
       - name: Verify formatting
         run: task verify:lint
 
-#      - name: Run tests
-#        run: go test -count=1 -v ./...
       - name: Run tests
         run: task test
 

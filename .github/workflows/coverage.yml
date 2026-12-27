@@ -23,14 +23,12 @@ jobs:
           go-version: '1.26.5'
           cache: true
 
-      - name: Install Task
-        uses: go-task/setup-task@v2
+      - name: Setup Task
+        uses: arduino/setup-task@v3
         with:
-          version: 2.x
+          version: 3.x
           repo-token: ${{ secrets.GITHUB_TOKEN }}
 
-#      - name: Run tests with coverage
-#        run: go test -count=1 -v -covermode=atomic -coverprofile=coverage.out ./...
       - name: Run tests with coverage
         run: task coverage
 
