@@ -43,7 +43,8 @@ func (s *MemoryStore) CheckFileMemory(filePath string) error {
 		return err
 	}
 
-	estimatedNeed := uint64(info.Size()) * 5
+	size := max(info.Size(), 0)
+	estimatedNeed := uint64(size) * 5
 	if err := s.CheckMemory(estimatedNeed); err != nil {
 		return fmt.Errorf("%s: %w", filePath, err)
 	}

@@ -23,18 +23,26 @@ jobs:
           go-version: '1.26.5'
           cache: true
 
+      - name: Install Task
+        uses: go-task/setup-task@v2
+        with:
+          version: 2.x
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+#      - name: Run tests with coverage
+#        run: go test -count=1 -v -covermode=atomic -coverprofile=coverage.out ./...
       - name: Run tests with coverage
-        run: go test -count=1 -v -covermode=atomic -coverprofile=coverage.out ./...
+        run: task coverage
 
       - name: Publish coverage summary & check threshold (70%)
         run: |
-          SUMMARY=$(go tool cover -func=coverage.out | tail -n 1)
+          SUMMARY=$(go tool cover -func=coverage/coverage.out | tail -n 1)
           COVERAGE=$(echo "$SUMMARY" | awk '{print $3}' | sed 's/%//')
           THRESHOLD=95
 
           echo "### 📊 Code Coverage" >> "$GITHUB_STEP_SUMMARY"
           echo '```text' >> "$GITHUB_STEP_SUMMARY"
-          echo "$SUMMARY" >> "GITHUB_STEP_SUMMARY"
+          echo "$SUMMARY" >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
           echo "Couverture actuelle : ${COVERAGE}% (Seuil requis : ${THRESHOLD}%)"

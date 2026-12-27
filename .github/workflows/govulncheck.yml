@@ -1,0 +1,38 @@
+name: Go Vulnerability Check
+
+on:
+  push:
+    branches: [ "dev" ]
+  pull_request:
+    branches: [ "dev" ]
+  schedule:
+    # Tous les jours à 8h00 UTC
+    - cron: '0 8 * * *'
+
+jobs:
+  govulncheck:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: 'go.mod'
+
+      - name: Install Task
+        uses: go-task/setup-task@v2
+        with:
+          version: 2.x
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+#      - name: Run govulncheck
+#        uses: golang/govulncheck-action@v1
+#        with:
+#          go-version-file: 'go.mod'
+      - name: Run govulncheck
+        run: task verify:vulnerability
+
+
+

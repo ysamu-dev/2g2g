@@ -31,7 +31,7 @@ func RunTransform(ctx context.Context, wasmPath string, items []store.Item, para
 	if err != nil {
 		return nil, fmt.Errorf("loading Wasm plugin (%s): %w", wasmPath, err)
 	}
-	defer plugin.Close(ctx)
+	defer func() { _ = plugin.Close(ctx) }()
 
 	// Préparation de l'enveloppe d'entrée JSON
 	if params == nil {

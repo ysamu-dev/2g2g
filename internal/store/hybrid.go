@@ -73,7 +73,8 @@ func (s *HybridStore) CheckFileMemory(filePath string) error {
 	if s.disk != nil {
 		return nil
 	}
-	estimatedNeed := uint64(info.Size()) * 5
+	size := max(info.Size(), 0)
+	estimatedNeed := uint64(size) * 5
 	return s.CheckMemory(estimatedNeed)
 }
 
