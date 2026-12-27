@@ -36,6 +36,12 @@ jobs:
           version: 3.x
           repo-token: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Install golangci-lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.16
+          install-only: true
+
       - name: Verify vulnerabilities
         run: task verify:vulnerability
 
