@@ -6,8 +6,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/ysamu-dev/2g2g/internal/store"
-	"github.com/ysamu-dev/2g2g/internal/wasm"
+	"github.com/ysamu-dev/2g2g/v2/internal/store"
+	"github.com/ysamu-dev/2g2g/v2/internal/wasm"
 )
 
 type Func func(ctx context.Context, items []store.Item, params map[string]any) ([]store.Item, error)

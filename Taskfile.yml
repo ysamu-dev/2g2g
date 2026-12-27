@@ -2,10 +2,10 @@ version: '3'
 
 vars:
   BINARY_NAME: 2g2g
+  COVERAGE_DIR: coverage
   DIST_DIR: dist
-  # (à passer en .../2g2g/v2 lors de la v2.0.0)
-  MODULE_PATH: github.com/ysamu-dev/2g2g
-  # Récupère le dernier tag Git ou utilise 1.0.0 par défaut
+  LINT_DIR: lint
+  MODULE_PATH: github.com/ysamu-dev/2g2g/v2
   VERSION:
     sh: git describe --tags --always --dirty 2>/dev/null || echo "v1.0.0"
   #    sh: git describe --tags 2>/dev/null || echo "v1.0.0"
@@ -25,7 +25,7 @@ tasks:
     cmds:
       - '[ -d lint ] && rm -rf lint || true'
       - mkdir lint
-      - golangci-lint run -c .github/.golangci.yml --output.text.path=stdout --output.html.path="../lint/report.html"
+      - golangci-lint run -c .github/.golangci.yml --output.text.path=stdout --output.html.path="../{{.LINT_DIR}}/report.html"
 
   verify:module:
     desc: "Vérifie que le module et le binaire sont installables via go install en local"
@@ -77,11 +77,11 @@ tasks:
   coverage:
     desc: "Calcule le code coverage et affiche le détail par fonction"
     cmds:
-      - '[ -d coverage ] && rm -rf coverage || true'
-      - mkdir coverage
-      - go test -count=1 -v -covermode=atomic -coverprofile="coverage/coverage.out" ./...
-      - go tool cover -func="coverage/coverage.out"
-      - go tool cover -html="coverage/coverage.out" -o "coverage/coverage.html"
+      - '[ -d {{.COVERAGE_DIR}} ] && rm -rf {{.COVERAGE_DIR}} || true'
+      - mkdir {{.COVERAGE_DIR}}
+      - go test -count=1 -v -covermode=atomic -coverprofile="{{.COVERAGE_DIR}}/coverage.out" ./...
+      - go tool cover -func="{{.COVERAGE_DIR}}/coverage.out"
+      - go tool cover -html="{{.COVERAGE_DIR}}/coverage.out" -o "{{.COVERAGE_DIR}}/coverage.html"
 
   build:
     desc: "Compile le binaire {{.BINARY_NAME}} pour votre OS et CPU actuels"
@@ -119,6 +119,8 @@ tasks:
       - echo "📦 {{.DIST_DIR}}/{{.BINARY_NAME}}-{{.GOOS}}-{{.GOARCH}}{{.EXT}}"
 
   clean:
-    desc: "Supprime le dossier de build {{.DIST_DIR}}"
+    desc: "Supprime les doccier de couverture de code {{.COVERAGE_DIR}}, de build {{.DIST_DIR}} et de vérification du code {{.LINT_DIR}}"
     cmds:
+      - rm -rf {{.COVERAGE_DIR}}
       - rm -rf {{.DIST_DIR}}
+      - rm -rf {{.LINT_DIR}}

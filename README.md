@@ -55,7 +55,7 @@ Renommez le fichier en `2g2g` (ou `2g2g.exe` sous Windows), rendez-le exécutabl
 ### 2. Via Go (`go install`)
 Si vous disposez d'un environnement Go installé :
 ```bash
-go install github.com/ysamu-dev/2g2g@latest
+go install github.com/ysamu-dev/2g2g/v2@latest
 ```
 
 ### 3. Compilation depuis les sources
@@ -126,7 +126,7 @@ En entrée (`from`) comme en sortie (`to.file`), **2g2g** détecte automatiqueme
 | Clé | Obligatoire | Défaut | Description |
 | :--- | :--- | :--- | :--- |
 | `on_error` | Non | `"strict"` | `"strict"` arrête immédiatement l'exécution à la première erreur ; `"tolerant"` ignore l'élément fautif avec un avertissement. |
-| `dead_letter_file` | Non | — | *(v2.0.0)* Chemin d'un fichier `.jsonl` enregistrant les enregistrements rejetés en mode `"tolerant"`. |
+| `dead_letter_file` | Non | — | *(v2.2.0)* Chemin d'un fichier `.jsonl` enregistrant les enregistrements rejetés en mode `"tolerant"`. |
 | `from` | **Oui** | — | Liste de chemins/patterns *glob* (`["data/*.csv"]`) **ou** objet `{ files: ["data/*.csv"], delimiter: ";" }`. |
 | `to.file` | **Oui** | — | Chemin du fichier cible unique généré. |
 | `to.delimiter` | Non | `","` | Délimiteur CSV personnalisé en écriture (ex: `";"` ou `"\|"`). |
@@ -186,7 +186,7 @@ En entrée (`from`) comme en sortie (`to.file`), **2g2g** détecte automatiqueme
 2g2g run config.yaml --to-template "templates/report.md.tmpl"
 2g2g run config.yaml --dry-run --to-template '- {{ .name | upper }}'
 
-# Inspecter un fichier temporaire binaire MessagePack en JSONL lisible (v2.0.0)
+# Inspecter un fichier temporaire binaire MessagePack en JSONL lisible (v2.1.0)
 2g2g inspect /tmp/2g2g/step_1.msgpack
 
 # Installer l'auto-complétion shell (bash, zsh, fish, powershell)

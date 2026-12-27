@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/ysamu-dev/2g2g/internal/format"
+	"github.com/ysamu-dev/2g2g/v2/internal/format"
 )
 
 type formatDoc struct {

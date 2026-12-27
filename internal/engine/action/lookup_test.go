@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ysamu-dev/2g2g/internal/store"
+	"github.com/ysamu-dev/2g2g/v2/internal/store"
 )
 
 func TestLookupAction(t *testing.T) {

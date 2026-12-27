@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ysamu-dev/2g2g/internal/config"
-	"github.com/ysamu-dev/2g2g/internal/format"
-	"github.com/ysamu-dev/2g2g/internal/store"
+	"github.com/ysamu-dev/2g2g/v2/internal/config"
+	"github.com/ysamu-dev/2g2g/v2/internal/format"
+	"github.com/ysamu-dev/2g2g/v2/internal/store"
 )
 
 const testDefaultMem = 256 * 1024 * 1024

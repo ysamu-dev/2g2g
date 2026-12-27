@@ -3,7 +3,7 @@ package format
 import (
 	"encoding/json"
 
-	"github.com/ysamu-dev/2g2g/internal/store"
+	"github.com/ysamu-dev/2g2g/v2/internal/store"
 )
 
 type jsonCodec struct{}
