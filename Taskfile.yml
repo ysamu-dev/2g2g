@@ -23,8 +23,8 @@ tasks:
   verify:lint:
     desc: "Analyse statique du code (meta linter)"
     cmds:
-      - '[ -d lint ] && rm -rf lint || true'
-      - mkdir lint
+      - '[ -d {{.LINT_DIR}} ] && rm -rf {{.LINT_DIR}} || true'
+      - mkdir {{.LINT_DIR}}
       - golangci-lint run -c .github/.golangci.yml --output.text.path=stdout --output.html.path="../{{.LINT_DIR}}/report.html"
 
   verify:module:
