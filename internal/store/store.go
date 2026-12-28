@@ -10,5 +10,6 @@ type Store interface {
 	Each(fn func(Item) error) error
 	Replace(items []Item) error
 	Len() int
+	CheckMemory(estimatedBytes uint64) error
 	Close() error
 }
