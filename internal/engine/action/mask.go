@@ -10,11 +10,11 @@ import (
 )
 
 func init() {
-	Register("mask", maskItems)
+	RegisterRow("mask", compileMask)
 }
 
-// maskItems masque les valeurs des champs spécifiés ('fields') par remplacement fixe ou partiel ('keep_last').
-func maskItems(_ context.Context, items []store.Item, params map[string]any) ([]store.Item, error) {
+// compileMask valide les paramètres de masquage RGPD une seule fois et retourne une RowFunc streaming.
+func compileMask(params map[string]any) (RowFunc, error) {
 	fields, err := extractStringSlice(params, "fields")
 	if err != nil {
 		return nil, fmt.Errorf("mask action error: %w", err)
@@ -38,8 +38,7 @@ func maskItems(_ context.Context, items []store.Item, params map[string]any) ([]
 		keepLast = val
 	}
 
-	out := make([]store.Item, len(items))
-	for i, item := range items {
+	return func(_ context.Context, item store.Item) ([]store.Item, error) {
 		masked := maps.Clone(item)
 		if masked == nil {
 			masked = make(store.Item)
@@ -64,10 +63,8 @@ func maskItems(_ context.Context, items []store.Item, params map[string]any) ([]
 			}
 		}
 
-		out[i] = masked
-	}
-
-	return out, nil
+		return []store.Item{masked}, nil
+	}, nil
 }
 
 // parseNonNegativeInt convertit un entier (int, int64, float64 issu de JSON/YAML) en int >= 0.

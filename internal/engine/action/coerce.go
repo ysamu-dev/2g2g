@@ -11,17 +11,17 @@ import (
 )
 
 func init() {
-	Register("coerce", coerceItems)
+	RegisterRow("coerce", compileCoerce)
 }
 
-// coerceItems convertit les champs spécifiés vers le type cible ("int", "float", "bool", "string").
-func coerceItems(_ context.Context, items []store.Item, params map[string]any) ([]store.Item, error) {
+// compileCoerce valide le mapping champ -> type cible ("int", "float", "bool", "string") une seule fois
+// et retourne une RowFunc exécutable en streaming O(1).
+func compileCoerce(params map[string]any) (RowFunc, error) {
 	rawFields, ok := params["fields"].(map[string]any)
 	if !ok || len(rawFields) == 0 {
 		return nil, fmt.Errorf("the 'fields' parameter is required for coerce")
 	}
 
-	// Validation préalable du mapping champ -> type cible
 	targets := make(map[string]string, len(rawFields))
 	for field, rawType := range rawFields {
 		targetType, ok := rawType.(string)
@@ -36,7 +36,7 @@ func coerceItems(_ context.Context, items []store.Item, params map[string]any) (
 		}
 	}
 
-	for _, item := range items {
+	return func(_ context.Context, item store.Item) ([]store.Item, error) {
 		for field, targetType := range targets {
 			val, exists := item[field]
 			if !exists || val == nil {
@@ -54,9 +54,9 @@ func coerceItems(_ context.Context, items []store.Item, params map[string]any) (
 			}
 			item[field] = converted
 		}
-	}
 
-	return items, nil
+		return []store.Item{item}, nil
+	}, nil
 }
 
 // coerceValue convertit une valeur unitaire non nulle vers le type cible demandé.

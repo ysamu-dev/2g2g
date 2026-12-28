@@ -9,11 +9,11 @@ import (
 )
 
 func init() {
-	Register("unwind", unwindItems)
+	RegisterRow("unwind", compileUnwind)
 }
 
-// unwindItems déplie un champ tableau en une ligne distincte par élément tout en préservant les entrées vides ou nulles.
-func unwindItems(_ context.Context, items []store.Item, params map[string]any) ([]store.Item, error) {
+// compileUnwind prépare le dépliage d'un champ tableau en une ligne distincte par élément en streaming O(1).
+func compileUnwind(params map[string]any) (RowFunc, error) {
 	field, _ := params["field"].(string)
 	if field == "" {
 		return nil, fmt.Errorf("the 'field' parameter is required for unwind")
@@ -28,14 +28,12 @@ func unwindItems(_ context.Context, items []store.Item, params map[string]any) (
 		targetField = as
 	}
 
-	out := make([]store.Item, 0, len(items))
-	for _, item := range items {
+	return func(_ context.Context, item store.Item) ([]store.Item, error) {
 		rawVal, exists := item[field]
 		if !exists || rawVal == nil {
 			cloned := cloneWithoutKey(item, field)
 			cloned[targetField] = nil
-			out = append(out, cloned)
-			continue
+			return []store.Item{cloned}, nil
 		}
 
 		elems, ok := toAnySlice(rawVal)
@@ -46,18 +44,17 @@ func unwindItems(_ context.Context, items []store.Item, params map[string]any) (
 		if len(elems) == 0 {
 			cloned := cloneWithoutKey(item, field)
 			cloned[targetField] = nil
-			out = append(out, cloned)
-			continue
+			return []store.Item{cloned}, nil
 		}
 
-		for _, elem := range elems {
+		out := make([]store.Item, len(elems))
+		for i, elem := range elems {
 			cloned := cloneWithoutKey(item, field)
 			cloned[targetField] = elem
-			out = append(out, cloned)
+			out[i] = cloned
 		}
-	}
-
-	return out, nil
+		return out, nil
+	}, nil
 }
 
 // toAnySlice convertit les slices courantes (issues des codecs ou de expr) en []any sans réflexion.
