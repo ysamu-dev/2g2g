@@ -16,7 +16,10 @@ import (
 	"github.com/bmatcuk/doublestar/v4"
 )
 
-const streamBatchSize = 512
+const (
+	streamBatchSize             = 512
+	estimatedBytesPerStreamItem = 512
+)
 
 var errLimitReached = errors.New("output limit reached")
 
@@ -95,7 +98,7 @@ func Run(cfg *config.Config, opts Options) error {
 		}
 	}
 
-	// 2. Transform : Exécution du pipeline (fusion streaming O(1) pour les actions unitaires + batch pour les globales)
+	// 2. Transform : Exécution du pipeline (streaming O(1) + tri externe K-Way + actions globales)
 	st, err = runPipeline(ctx, st, cfg.To.Pipeline, opts)
 	if err != nil {
 		return err
@@ -147,10 +150,17 @@ func Run(cfg *config.Config, opts Options) error {
 	return os.WriteFile(cfg.To.File, outBytes, 0o600)
 }
 
+func appendStreamBatch(st engineStore, batch []store.Item) error {
+	if err := st.CheckMemory(uint64(len(batch)) * estimatedBytesPerStreamItem); err != nil {
+		return err
+	}
+	return st.Append(batch)
+}
+
 func runPipeline(ctx context.Context, st engineStore, steps []config.StepConfig, opts Options) (engineStore, error) {
 	i := 0
 	for i < len(steps) {
-		// Regroupe toutes les étapes consécutives supportant le streaming unitaire (RowFunc)
+		// 1. Regroupe toutes les étapes consécutives supportant le streaming unitaire (RowFunc)
 		var fusedRows []action.RowFunc
 		for i < len(steps) {
 			rowFn, isRow, err := action.CompileRow(steps[i].Action, steps[i].Params)
@@ -167,7 +177,6 @@ func runPipeline(ctx context.Context, st engineStore, steps []config.StepConfig,
 			i++
 		}
 
-		// Exécution fusionnée en une seule passe streaming
 		if len(fusedRows) > 0 {
 			isFinalStage := i == len(steps)
 			nextStore := createEngineStore(opts.MaxMemory, opts.Verbose)
@@ -199,7 +208,7 @@ func runPipeline(ctx context.Context, st engineStore, steps []config.StepConfig,
 					emitted++
 
 					if len(batch) >= streamBatchSize {
-						if err := nextStore.Append(batch); err != nil {
+						if err := appendStreamBatch(nextStore, batch); err != nil {
 							return err
 						}
 						batch = batch[:0]
@@ -214,7 +223,7 @@ func runPipeline(ctx context.Context, st engineStore, steps []config.StepConfig,
 			}
 
 			if len(batch) > 0 {
-				if err := nextStore.Append(batch); err != nil {
+				if err := appendStreamBatch(nextStore, batch); err != nil {
 					_ = nextStore.Close()
 					return st, err
 				}
@@ -225,8 +234,33 @@ func runPipeline(ctx context.Context, st engineStore, steps []config.StepConfig,
 			continue
 		}
 
-		// Exécution d'une action globale (sort, dedup, summarize, lookup, .wasm)
+		// 2. Exécution d'une action streaming de niveau store (ex: External Merge Sort)
 		step := steps[i]
+		if streamFn, isStream := action.GetStream(step.Action); isStream {
+			if opts.Verbose {
+				fmt.Fprintf(os.Stderr, "[Pipeline] Streaming store action '%s'...\n", step.Action)
+			}
+
+			nextStore := createEngineStore(opts.MaxMemory, opts.Verbose)
+			streamOpts := action.StreamOptions{
+				MaxMemory: opts.MaxMemory,
+			}
+			if i == len(steps)-1 && opts.Limit > 0 {
+				streamOpts.Limit = opts.Limit
+			}
+
+			if err := streamFn(ctx, st, nextStore, step.Params, streamOpts); err != nil {
+				_ = nextStore.Close()
+				return st, fmt.Errorf("step '%s': %w", step.Action, err)
+			}
+
+			_ = st.Close()
+			st = nextStore
+			i++
+			continue
+		}
+
+		// 3. Exécution d'une action globale classique (dedup, summarize, lookup, .wasm)
 		if opts.Verbose {
 			fmt.Fprintf(os.Stderr, "[Pipeline] Action '%s' executed...\n", step.Action)
 		}

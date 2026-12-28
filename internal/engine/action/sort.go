@@ -18,7 +18,23 @@ import (
 	"github.com/vmihailenco/msgpack/v5"
 )
 
-const sortFlushBatchSize = 512
+const (
+	sortFlushBatchSize     = 512
+	estimatedSortItemBytes = 512
+)
+
+type sortTempFile interface {
+	io.ReadWriteSeeker
+	Name() string
+	Close() error
+}
+
+var (
+	createSortRunFile = func(dir, pattern string) (sortTempFile, error) {
+		return os.CreateTemp(dir, pattern)
+	}
+	removeSortRunFile = os.Remove
+)
 
 func init() {
 	RegisterStream("sort", sortStream, sortItems)
@@ -44,6 +60,13 @@ type sortRecord struct {
 type sortPlan struct {
 	extractKeys func(index int, item store.Item) ([]any, error)
 	less        func(a, b []any) bool
+}
+
+func appendSortBatch(dst store.Store, batch []store.Item) error {
+	if err := dst.CheckMemory(uint64(len(batch)) * estimatedSortItemBytes); err != nil {
+		return err
+	}
+	return dst.Append(batch)
 }
 
 // compileSortPlan valide les paramètres de tri une seule fois et construit les extracteurs et comparateurs.
@@ -180,7 +203,6 @@ func sortStream(ctx context.Context, src store.Store, dst store.Store, params ma
 		return nil
 	}
 
-	// Seuil mémoire alloué aux chunks de tri : 50 % du budget maxMemory (minimum 4 Mo si contraint)
 	chunkBudget := uint64(float64(opts.MaxMemory) * 0.50)
 
 	var runs []*sortRunReader
@@ -228,7 +250,7 @@ func sortStream(ctx context.Context, src store.Store, dst store.Store, params ma
 		globalIdx++
 
 		chunk = append(chunk, indexedItem{item: item, keys: keys})
-		chunkBytes += 512 // Estimation moyenne d'une entrée indexée en RAM
+		chunkBytes += estimatedSortItemBytes
 
 		if chunkBudget > 0 && chunkBytes >= chunkBudget {
 			return flushChunkToDisk()
@@ -254,14 +276,14 @@ func sortStream(ctx context.Context, src store.Store, dst store.Store, params ma
 		for i := 0; i < limit; i++ {
 			batch = append(batch, chunk[i].item)
 			if len(batch) >= sortFlushBatchSize {
-				if err := dst.Append(batch); err != nil {
+				if err := appendSortBatch(dst, batch); err != nil {
 					return err
 				}
 				batch = batch[:0]
 			}
 		}
 		if len(batch) > 0 {
-			return dst.Append(batch)
+			return appendSortBatch(dst, batch)
 		}
 		return nil
 	}
@@ -276,14 +298,14 @@ func sortStream(ctx context.Context, src store.Store, dst store.Store, params ma
 }
 
 type sortRunReader struct {
-	file    *os.File
+	file    sortTempFile
 	decoder *msgpack.Decoder
 	current sortRecord
 	hasMore bool
 }
 
 func writeSortedRun(entries []indexedItem) (*sortRunReader, error) {
-	f, err := os.CreateTemp("", "2g2g-sort-run-*.msgpack")
+	f, err := createSortRunFile("", "2g2g-sort-run-*.msgpack")
 	if err != nil {
 		return nil, fmt.Errorf("create sort run file: %w", err)
 	}
@@ -299,20 +321,20 @@ func writeSortedRun(entries []indexedItem) (*sortRunReader, error) {
 		}
 		if err := enc.Encode(&rec); err != nil {
 			_ = f.Close()
-			_ = os.Remove(f.Name())
+			_ = removeSortRunFile(f.Name())
 			return nil, fmt.Errorf("encode sort run record: %w", err)
 		}
 	}
 
 	if err := bw.Flush(); err != nil {
 		_ = f.Close()
-		_ = os.Remove(f.Name())
+		_ = removeSortRunFile(f.Name())
 		return nil, fmt.Errorf("flush sort run file: %w", err)
 	}
 
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		_ = f.Close()
-		_ = os.Remove(f.Name())
+		_ = removeSortRunFile(f.Name())
 		return nil, fmt.Errorf("seek sort run file: %w", err)
 	}
 
@@ -355,7 +377,7 @@ func (r *sortRunReader) Close() error {
 	}
 	name := r.file.Name()
 	err := r.file.Close()
-	_ = os.Remove(name)
+	_ = removeSortRunFile(name)
 	r.file = nil
 	return err
 }
@@ -375,7 +397,6 @@ func (h *mergeHeap) Less(i, j int) bool {
 	if h.less(h.runs[j].current.Keys, h.runs[i].current.Keys) {
 		return false
 	}
-	// Préserve la stabilité du tri entre deux runs différents en cas d'égalité parfaite
 	return i < j
 }
 
@@ -402,10 +423,9 @@ func mergeSortedRuns(ctx context.Context, runs []*sortRunReader, dst store.Store
 	}
 	for _, r := range runs {
 		if r.hasMore {
-			h.runs = append(h.runs, r)
+			heap.Push(h, r)
 		}
 	}
-	heap.Init(h)
 
 	batch := make([]store.Item, 0, sortFlushBatchSize)
 	emitted := 0
@@ -423,7 +443,7 @@ func mergeSortedRuns(ctx context.Context, runs []*sortRunReader, dst store.Store
 		emitted++
 
 		if len(batch) >= sortFlushBatchSize {
-			if err := dst.Append(batch); err != nil {
+			if err := appendSortBatch(dst, batch); err != nil {
 				return err
 			}
 			batch = batch[:0]
@@ -440,7 +460,7 @@ func mergeSortedRuns(ctx context.Context, runs []*sortRunReader, dst store.Store
 	}
 
 	if len(batch) > 0 {
-		return dst.Append(batch)
+		return appendSortBatch(dst, batch)
 	}
 	return nil
 }

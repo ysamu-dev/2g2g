@@ -2,6 +2,7 @@ package action
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 
@@ -9,7 +10,6 @@ import (
 )
 
 func TestActionRegistry(t *testing.T) {
-	// Vérifie les actions natives enregistrées par défaut et leur tri alphabétique
 	expectedDefault := []string{
 		"coerce",
 		"compute",
@@ -72,5 +72,54 @@ func TestActionRegistry(t *testing.T) {
 	// Vérification de l'aiguillage vers le runner Wasm pour les actions `.wasm`
 	if _, err := Execute(context.Background(), "not_found.wasm", []store.Item{{"id": 1}}, nil); err == nil {
 		t.Error("an error was expected when calling a not found .wasm plugin")
+	}
+}
+
+func TestActionRegistryStreamingHelpers(t *testing.T) {
+	ctx := context.Background()
+
+	// 1. CompileRow sur plugin .wasm -> false, nil
+	if fn, ok, err := CompileRow("./custom.wasm", nil); ok || fn != nil || err != nil {
+		t.Errorf("expected (nil, false, nil) for .wasm in CompileRow, got (%v, %v, %v)", fn, ok, err)
+	}
+
+	// 2. CompileRow sur action globale non unitaire -> false, nil
+	if fn, ok, err := CompileRow("dedup", nil); ok || fn != nil || err != nil {
+		t.Errorf("expected (nil, false, nil) for non-row action in CompileRow, got (%v, %v, %v)", fn, ok, err)
+	}
+
+	// 3. CompileRow sur action unitaire enregistrée (filter) -> true, nil
+	rowFn, ok, err := CompileRow("filter", map[string]any{"condition": "id == 1"})
+	if !ok || rowFn == nil || err != nil {
+		t.Fatalf("expected valid RowFunc for filter, got ok=%v err=%v", ok, err)
+	}
+	out, err := rowFn(ctx, store.Item{"id": 1})
+	if err != nil || len(out) != 1 {
+		t.Fatalf("expected 1 item from compiled filter RowFunc, got len=%d err=%v", len(out), err)
+	}
+
+	// 4. RegisterRow wrapper batch lorsque RowFunc retourne une erreur runtime
+	RegisterRow("row_err_test", func(_ map[string]any) (RowFunc, error) {
+		return func(_ context.Context, _ store.Item) ([]store.Item, error) {
+			return nil, errors.New("simulated row failure")
+		}, nil
+	})
+	t.Cleanup(func() {
+		delete(rowRegistry, "row_err_test")
+		delete(registry, "row_err_test")
+	})
+
+	if _, err := Execute(ctx, "row_err_test", []store.Item{{"id": 1}}, nil); err == nil {
+		t.Error("expected Execute wrapper to propagate RowFunc error")
+	}
+
+	// 5. GetStream sur plugin .wasm -> false
+	if fn, ok := GetStream("./custom.wasm"); ok || fn != nil {
+		t.Errorf("expected (nil, false) for .wasm in GetStream, got (%v, %v)", fn, ok)
+	}
+
+	// 6. GetStream sur action streaming enregistrée (sort) -> true
+	if fn, ok := GetStream("sort"); !ok || fn == nil {
+		t.Error("expected sort to be returned by GetStream")
 	}
 }

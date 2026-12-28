@@ -6,9 +6,6 @@ import (
 	"runtime"
 )
 
-// estimatedBytesPerItem estime l'empreinte moyenne d'un Item map[string]any en RAM lors du streaming.
-const estimatedBytesPerItem uint64 = 512
-
 // HybridStore privilégie la RAM via MemoryStore et bascule automatiquement sur TempFileStore
 // lorsque l'empreinte mémoire estimée dépasse 70 % du budget alloué.
 type HybridStore struct {
@@ -110,11 +107,6 @@ func (s *HybridStore) spillToDisk() error {
 }
 
 func (s *HybridStore) Append(items []Item) error {
-	if s.disk == nil && len(items) > 0 {
-		if err := s.CheckMemory(uint64(len(items)) * estimatedBytesPerItem); err != nil {
-			return err
-		}
-	}
 	if s.disk != nil {
 		return s.disk.Append(items)
 	}

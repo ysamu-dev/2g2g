@@ -61,6 +61,79 @@ func TestEngineEndToEndNTo1(t *testing.T) {
 	}
 }
 
+func TestEngineStreamingPipelineAndLimit(t *testing.T) {
+	tmpDir := t.TempDir()
+	src := filepath.Join(tmpDir, "big.jsonl")
+	outFile := filepath.Join(tmpDir, "out.json")
+
+	// 1 200 lignes pour dépasser streamBatchSize (512) et tester le flush par lots + early stop avec Limit
+	var sb strings.Builder
+	for i := 0; i < 1200; i++ {
+		fmt.Fprintf(&sb, `{"id": %d, "active": %t, "price": 10.0}`+"\n", i, i%2 == 0)
+	}
+	_ = os.WriteFile(src, []byte(sb.String()), 0o644)
+
+	cfg := &config.Config{
+		OnError: "strict",
+		From:    config.FromConfig{Files: []string{src}},
+		To: config.ToConfig{
+			File: outFile,
+			Pipeline: []config.StepConfig{
+				{Action: "filter", Params: map[string]any{"condition": "active == true"}},
+				{Action: "compute", Params: map[string]any{"field": "ttc", "expression": "price * 1.2"}},
+			},
+		},
+	}
+
+	// 1. Exécution complète avec petit budget RAM pour couvrir le spill en streaming
+	if err := Run(cfg, Options{MaxMemory: 50 * 1024, Verbose: true}); err != nil {
+		t.Fatalf("streaming pipeline failed: %v", err)
+	}
+	rawOut, _ := os.ReadFile(outFile)
+	res, err := format.Parse(".json", rawOut)
+	if err != nil || len(res) != 600 {
+		t.Fatalf("expected 600 filtered items, got len=%d err=%v", len(res), err)
+	}
+
+	// 2. Exécution avec Limit (arrêt anticipé via errLimitReached en plein streaming)
+	if err := Run(cfg, Options{MaxMemory: testDefaultMem, Limit: 550}); err != nil {
+		t.Fatalf("streaming pipeline with limit failed: %v", err)
+	}
+	rawLimited, _ := os.ReadFile(outFile)
+	resLimited, _ := format.Parse(".json", rawLimited)
+	if len(resLimited) != 550 {
+		t.Fatalf("expected 550 items with Limit, got %d", len(resLimited))
+	}
+
+	// 3. Erreur runtime dans une action streaming (RowFunc)
+	errCfg := &config.Config{
+		From: config.FromConfig{Files: []string{src}},
+		To: config.ToConfig{
+			File: outFile,
+			Pipeline: []config.StepConfig{
+				{Action: "compute", Params: map[string]any{"field": "bad", "expression": "unknown_var.sub"}},
+			},
+		},
+	}
+	if err := Run(errCfg, Options{MaxMemory: testDefaultMem}); err == nil {
+		t.Error("expected runtime error in streaming RowFunc")
+	}
+
+	// 4. Erreur dans une action stream de niveau store (sort)
+	sortErrCfg := &config.Config{
+		From: config.FromConfig{Files: []string{src}},
+		To: config.ToConfig{
+			File: outFile,
+			Pipeline: []config.StepConfig{
+				{Action: "sort", Params: map[string]any{"expression": "unknown_var.sub"}},
+			},
+		},
+	}
+	if err := Run(sortErrCfg, Options{MaxMemory: testDefaultMem, Verbose: true}); err == nil {
+		t.Error("expected runtime error in streaming sort")
+	}
+}
+
 func TestEngineCSVCustomDelimiters(t *testing.T) {
 	tmpDir := t.TempDir()
 	srcCSV := filepath.Join(tmpDir, "in.csv")
@@ -243,7 +316,6 @@ func TestEngineErrors(t *testing.T) {
 	t.Run("unable to create the output folder", func(t *testing.T) {
 		blockingFile := filepath.Join(tmpDir, "not_a_dir")
 		_ = os.WriteFile(blockingFile, []byte("block"), 0o644)
-
 		cfg := &config.Config{
 			From: config.FromConfig{Files: []string{validSrc}},
 			To:   config.ToConfig{File: filepath.Join(blockingFile, "out.json")},
@@ -370,6 +442,18 @@ func (f *failingStore) Replace(items []store.Item) error {
 	return f.engineStore.Replace(items)
 }
 
+type failingEachStore struct {
+	engineStore
+	eachErr error
+}
+
+func (f *failingEachStore) Each(fn func(store.Item) error) error {
+	if f.eachErr != nil {
+		return f.eachErr
+	}
+	return f.engineStore.Each(fn)
+}
+
 func TestEngineStoreErrors(t *testing.T) {
 	tmpDir := t.TempDir()
 	validSrc := filepath.Join(tmpDir, "valid.json")
@@ -410,15 +494,188 @@ func TestEngineStoreErrors(t *testing.T) {
 	})
 
 	t.Run("st.Replace error", func(t *testing.T) {
+		cfgWithBatch := &config.Config{
+			From: config.FromConfig{Files: []string{validSrc}},
+			To: config.ToConfig{
+				File: filepath.Join(tmpDir, "out.json"),
+				Pipeline: []config.StepConfig{
+					{Action: "dedup", Params: map[string]any{"field": "id"}},
+				},
+			},
+		}
 		newStore = func(maxMemory uint64) engineStore {
 			return &failingStore{
 				engineStore: store.NewMemoryStore(maxMemory),
 				replaceErr:  fmt.Errorf("simulated Replace error"),
 			}
 		}
-		err := Run(cfg, Options{MaxMemory: testDefaultMem})
+		err := Run(cfgWithBatch, Options{MaxMemory: testDefaultMem})
 		if err == nil || !strings.Contains(err.Error(), "simulated Replace error") {
 			t.Errorf("expected Replace error, got: %v", err)
 		}
 	})
+
+	t.Run("streaming batch CheckMemory/Append and Each errors", func(t *testing.T) {
+		cfgWithRow := &config.Config{
+			From: config.FromConfig{Files: []string{validSrc}},
+			To: config.ToConfig{
+				File: filepath.Join(tmpDir, "out.json"),
+				Pipeline: []config.StepConfig{
+					{Action: "filter", Params: map[string]any{"condition": "id == 1"}},
+				},
+			},
+		}
+
+		// Erreur CheckMemory / Append dans appendStreamBatch
+		callCount := 0
+		newStore = func(maxMemory uint64) engineStore {
+			callCount++
+			if callCount == 2 { // nextStore créé par runPipeline
+				return &failingStore{
+					engineStore: store.NewMemoryStore(maxMemory),
+					appendErr:   fmt.Errorf("simulated stream Append error"),
+				}
+			}
+			return store.NewMemoryStore(maxMemory)
+		}
+		if err := Run(cfgWithRow, Options{MaxMemory: testDefaultMem}); err == nil {
+			t.Error("expected stream Append error")
+		}
+
+		// Erreur Each dans collectFinalItems avec Limit > 0
+		newStore = func(maxMemory uint64) engineStore {
+			return &failingEachStore{
+				engineStore: store.NewMemoryStore(maxMemory),
+				eachErr:     fmt.Errorf("simulated Each error"),
+			}
+		}
+		if err := Run(cfg, Options{MaxMemory: testDefaultMem, Limit: 1}); err == nil {
+			t.Error("expected Each error in collectFinalItems")
+		}
+	})
+}
+
+type failingCheckMemStore struct {
+	engineStore
+	checkErr error
+}
+
+func (f *failingCheckMemStore) CheckMemory(b uint64) error {
+	if f.checkErr != nil {
+		return f.checkErr
+	}
+	return f.engineStore.CheckMemory(b)
+}
+
+func TestEngineRemainingCoverageBranches(t *testing.T) {
+	tmpDir := t.TempDir()
+	validSrc := filepath.Join(tmpDir, "valid.json")
+	_ = os.WriteFile(validSrc, []byte(`[{"id": 1}, {"id": 2}, {"id": 3}]`), 0o644)
+
+	bigSrc := filepath.Join(tmpDir, "big600.jsonl")
+	var sb strings.Builder
+	for i := 0; i < 600; i++ {
+		fmt.Fprintf(&sb, `{"id": %d}`+"\n", i)
+	}
+	_ = os.WriteFile(bigSrc, []byte(sb.String()), 0o644)
+
+	origNewStore := newStore
+	t.Cleanup(func() { newStore = origNewStore })
+
+	// 1. Erreur CompileRow (paramètres invalides sur une action unitaire streaming)
+	cfgBadRowCompile := &config.Config{
+		From: config.FromConfig{Files: []string{validSrc}},
+		To: config.ToConfig{
+			File: filepath.Join(tmpDir, "out.json"),
+			Pipeline: []config.StepConfig{
+				{Action: "filter", Params: map[string]any{"condition": "invalid &&"}},
+			},
+		},
+	}
+	if err := Run(cfgBadRowCompile, Options{MaxMemory: testDefaultMem}); err == nil {
+		t.Error("expected CompileRow error for invalid filter expression")
+	}
+
+	// 2. Erreur CheckMemory dans appendStreamBatch + erreur Append dans la boucle >= 512 items
+	cfgStreaming := &config.Config{
+		From: config.FromConfig{Files: []string{bigSrc}},
+		To: config.ToConfig{
+			File: filepath.Join(tmpDir, "out.json"),
+			Pipeline: []config.StepConfig{
+				{Action: "filter", Params: map[string]any{"condition": "id >= 0"}},
+			},
+		},
+	}
+
+	callCount := 0
+	newStore = func(maxMemory uint64) engineStore {
+		callCount++
+		if callCount == 2 {
+			return &failingCheckMemStore{
+				engineStore: store.NewMemoryStore(maxMemory),
+				checkErr:    fmt.Errorf("simulated CheckMemory error in stream batch"),
+			}
+		}
+		return store.NewMemoryStore(maxMemory)
+	}
+	if err := Run(cfgStreaming, Options{MaxMemory: testDefaultMem}); err == nil {
+		t.Error("expected CheckMemory error in appendStreamBatch")
+	}
+
+	callCount = 0
+	newStore = func(maxMemory uint64) engineStore {
+		callCount++
+		if callCount == 2 {
+			return &failingStore{
+				engineStore: store.NewMemoryStore(maxMemory),
+				appendErr:   fmt.Errorf("simulated stream batch >= 512 Append error"),
+			}
+		}
+		return store.NewMemoryStore(maxMemory)
+	}
+	if err := Run(cfgStreaming, Options{MaxMemory: testDefaultMem}); err == nil {
+		t.Error("expected Append error when batch reaches streamBatchSize (512)")
+	}
+	newStore = origNewStore
+
+	// 3. Branche 3 de runPipeline (action globale classique 'dedup') :
+	//    - Nominal + Verbose + Limit -> déclenche aussi `len(items) >= limit` dans collectFinalItems
+	outDedup := filepath.Join(tmpDir, "out_dedup.json")
+	cfgBatchNominal := &config.Config{
+		From: config.FromConfig{Files: []string{validSrc}},
+		To: config.ToConfig{
+			File: outDedup,
+			Pipeline: []config.StepConfig{
+				{Action: "dedup", Params: map[string]any{"field": "id"}},
+			},
+		},
+	}
+	if err := Run(cfgBatchNominal, Options{MaxMemory: testDefaultMem, Verbose: true, Limit: 2}); err != nil {
+		t.Fatalf("unexpected error on batch action with Limit: %v", err)
+	}
+
+	//    - Erreur action.Execute dans une action globale classique
+	cfgBatchExecErr := &config.Config{
+		From: config.FromConfig{Files: []string{validSrc}},
+		To: config.ToConfig{
+			File: outDedup,
+			Pipeline: []config.StepConfig{
+				{Action: "dedup", Params: map[string]any{}}, // manque 'field' ou 'fields'
+			},
+		},
+	}
+	if err := Run(cfgBatchExecErr, Options{MaxMemory: testDefaultMem}); err == nil {
+		t.Error("expected action.Execute error on invalid dedup params")
+	}
+
+	//    - Erreur st.All() lors de l'exécution d'une action globale classique
+	newStore = func(maxMemory uint64) engineStore {
+		return &failingStore{
+			engineStore: store.NewMemoryStore(maxMemory),
+			allErr:      fmt.Errorf("simulated st.All error before batch action"),
+		}
+	}
+	if err := Run(cfgBatchNominal, Options{MaxMemory: testDefaultMem}); err == nil {
+		t.Error("expected st.All error before batch action")
+	}
 }
