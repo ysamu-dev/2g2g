@@ -135,7 +135,7 @@ tasks:
       - echo "📦 {{.DIST_DIR}}/{{.BINARY_NAME}}-{{.GOOS}}-{{.GOARCH}}{{.EXT}}"
 
   clean:
-    desc: "Supprime les dossier de couverture de code {{.COVERAGE_DIR}}, de build {{.DIST_DIR}} et de vérification du code {{.LINT_DIR}}"
+    desc: "Supprime les dossiers de couverture de code {{.COVERAGE_DIR}}, de build {{.DIST_DIR}} et de vérification du code {{.LINT_DIR}}"
     cmds:
       - rm -rf {{.COVERAGE_DIR}}
       - rm -rf {{.DIST_DIR}}

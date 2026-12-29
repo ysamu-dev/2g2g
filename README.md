@@ -252,6 +252,8 @@ Pour éviter tout dépassement mémoire (OOM Kill) tout en gardant la rapidité 
 
 * **Contrôle préventif (5×) :** Avant de lire chaque source de taille `S`, le moteur vérifie que `HeapAlloc + (S * 5)` reste sous **70 %** du plafond `--max-memory` (256 Mo par défaut).
 * **Stockage hybride (`HybridStore`) :** Le traitement démarre en RAM (`MemoryStore`) et bascule automatiquement sur disque en streaming binaire **MessagePack** (`TempFileStore`) dès que le seuil est franchi, avec nettoyage garanti en fin d'exécution.
+* **Pipeline fusionné en streaming (`O(1)`) :** Les actions unitaires consécutives (`filter`, `compute`, `mask`, `hash`, `pick`, `omit`, `rename`, `fill`, `coerce`, `flatten`, `unwind`) sont compilées une seule fois et exécutées en **une seule passe streaming** élément par élément, sans matérialiser toute la collection en RAM (avec arrêt anticipé dès que `--limit` est atteint).
+* **Tri externe par fusion K-Way (`sort`) :** Lorsque le volume à trier dépasse le budget mémoire, `sort` partitionne automatiquement les données en lots triés sur disque (`.msgpack`) puis les fusionne en streaming via un tas binaire (`container/heap`).
 
 ---
 
@@ -262,7 +264,7 @@ Pour éviter tout dépassement mémoire (OOM Kill) tout en gardant la rapidité 
 * [x] **Templating de sortie (`v1.2.0`) :** Rendu personnalisé via fichier ou chaîne inline (`to.template` et `--to-template`), option `--limit`, syntaxe simplifiée par élément (`text/template` + fonctions Sprig sécurisées) et support global `{{ range . }}`.
 * [x] **Actions natives avancées & Formats étendus (`v1.3.0`) :** Boîte à outils déclarative étendue incluant le tri multi-colonnes (`sort` avec `by`), la manipulation de schéma (`pick`, `omit`, `rename`, `fill`), l'enrichissement croisé (`lookup`), la confidentialité RGPD (`mask`, `hash`), le typage et la restructuration (`coerce`, `flatten`, `unwind`), l'agrégation (`summarize`), les délimiteurs CSV personnalisés (`from.delimiter` / `to.delimiter`) et le support natif `.tsv` et `.ini`.
 * [x] **Documentation CLI interactive (`v1.4.0`) :** Enrichissement de `2g2g list` avec inspection détaillée à 2 niveaux (`2g2g list actions <nom>`, `2g2g list formats <ext>`, `2g2g list expressions <sujet>`), tableaux de paramètres, cas d'usage multiples et auto-complétion shell dynamique.
-* [ ] **Scalabilité Disque & Benchmarks (`v2.0.0`) :** Abstraction du stockage pivot (`Store`), débordement automatique sur disque `TempFileStore` en streaming binaire **MessagePack** au-delà de 70 % du budget RAM et suite de benchmarks (`testing.B`).
+* [x] **Scalabilité Disque, Streaming & Benchmarks (`v2.0.0`) :** Stockage hybride `HybridStore` avec débordement disque en streaming binaire **MessagePack** (`TempFileStore`) au-delà de 70 % du budget RAM, exécution fusionnée en streaming `O(1)` des actions unitaires (`RowFunc`), tri externe par fusion K-Way (`External Merge Sort`) et suite de benchmarks (`testing.B`).
 * [ ] **Observabilité & Inspection (`v2.1.0`) :** Commande `2g2g inspect <fichier.msgpack>` pour décoder en streaming les fichiers temporaires vers du JSONL lisible et option `--keep-temp` sur `run`.
 * [ ] **Résilience & Journal des rejets (`v2.2.0`) :** Support de `dead_letter_file` pour enregistrer en streaming `.jsonl` les enregistrements et fichiers en échec lors d'une exécution en mode `on_error: "tolerant"`.
 * [ ] **Agrégations avancées (`v2.3.0`) :** Stratégies de fusion `merge` et `upsert` sur `to.aggregate` compatibles avec le stockage hybride mémoire/disque.

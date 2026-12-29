@@ -20,11 +20,11 @@ Ce document décrit les choix d'architecture internes, le cycle de vie des donn�
 | **Langage Hôte** | **Go 1.26.5+** | Compilation en binaire natif autonome, gestion fine de la mémoire (`runtime/debug`) et concurrence native. |
 | **Interface CLI** | `spf13/cobra` *(sans Viper)* | Structuration claire par sous-commandes (`run`, `validate`, `list`, `completion`), documentation interactive multi-niveaux (`list <catégorie> <élément>`), gestion des flags et auto-complétion shell dynamique. Viper est écarté car le YAML est un plan d'exécution dynamique. |
 | **Validation Config** | `santhosh-tekuri/jsonschema/v6` | Validation structurelle stricte via un schéma JSON Draft 2020-12 embarqué dans le binaire (`//go:embed`). |
-| **Moteur d'expressions** | `expr-lang/expr` | Compilation en bytecode sécurisée (*sandbox*) pour évaluer des formules de type tableur (`filter`, `compute`, `sort` dynamique) ligne par ligne. |
+| **Moteur d'expressions** | `expr-lang/expr` | Compilation unique en bytecode sécurisé (*sandbox*) avant le flux pour évaluer des formules de type tableur (`filter`, `compute`, `sort` dynamique) en `O(1)`. |
 | **Runtime Wasm** | `wazero` via `extism/go-sdk` | Machine virtuelle WebAssembly 100 % pur Go, isolation mémoire stricte et abstraction automatique des allocations via Extism. |
 | **Templating** | `text/template` + `Masterminds/sprig/v3` | Rendu natif personnalisé (fichier ou inline) avec helpers Sprig sécurisés (fonctions `env` et `expandenv` désactivées). |
 | **Formats & Globs** | `bmatcuk/doublestar/v4`, `gopkg.in/yaml.v3`, `pelletier/go-toml/v2` + stdlib | Support des globs récursifs (`**/*.json`) et parsing/sérialisation natifs (JSON, YAML, CSV, TOML, XML, JSONL). |
-| **Stockage Disque** | `vmihailenco/msgpack/v5` | Format binaire auto-descriptif en streaming continu (`bufio` + `io.ReadWriteSeeker`) utilisé par `TempFileStore` et `HybridStore` lors du débordement disque. |
+| **Stockage Disque** | `vmihailenco/msgpack/v5` | Format binaire auto-descriptif en streaming continu (`bufio` 64 Ko + `io.ReadWriteSeeker`) utilisé par `TempFileStore`, `HybridStore` et les runs du tri externe K-Way. |
 
 ---
 
@@ -36,24 +36,24 @@ Le moteur exécute un pipeline linéaire déterministe en 4 phases :
 [Sources N fichiers (globs)]
        │
        ▼  1. Go2Get (Extract & Normalize via Format Registry)
-[Format Pivot : store.Item / map[string]any]
+       │  [Format Pivot : store.Item / map[string]any]
        │
        ▼  2. Aggregate (append | merge | upsert | .wasm)
-[Collection unifiée dans Store (MemoryStore ou TempFileStore)]
+       │  [Collection dans HybridStore (MemoryStore <-> TempFileStore .msgpack)]
        │
-       ▼  3. Transform (Pipeline séquentiel via Action Registry + --limit)
-       │     ├── Niveau Ligne : formules expr (filter, compute, sort dynamique) & conversions (coerce, mask, hash, flatten, fill, pick, omit, rename)
-       │     ├── Niveau Global : actions Go natives (sort, dedup, lookup, unwind, summarize)
-       │     └── Niveau Extension : plugins WebAssembly (.wasm via Extism)
+       ▼  3. Transform (Pipeline adaptatif : Streaming O(1) + External Merge Sort + Batch)
+       │     ├── Bloc Streaming O(1) (RowFunc) : étapes unitaires consécutives fusionnées en 1 passe
+       │     ├── Streaming Store-to-Store (StreamFunc) : tri externe K-Way (sort) + --limit anticipé
+       │     └── Niveau Collection / Extension : dedup, summarize, lookup et plugins .wasm
        │
        ▼  4. Get2Go (Rendu Template ou Sérialisation via Format Registry)
 [Fichier cible unique (ou stdout en --dry-run)]
 ```
 
-### Architecture de transformation à 3 niveaux
-1. **Niveau Ligne (`expr` & transformations unitaires) :** Les expressions `expr` sont compilées *une seule fois* en bytecode au démarrage de l'étape, puis évaluées sur chaque enregistrement `store.Item` (`filter`, `compute`, `sort` via `expression`), au même titre que les transformations unitaires de schéma, typage et confidentialité (`pick`, `omit`, `rename`, `fill`, `coerce`, `mask`, `hash`, `flatten`).
-2. **Niveau Collection (Go natif) :** Opérations nécessitant une vue globale ou modifiant la cardinalité des enregistrements (`sort` simple ou multi-colonnes `by`, `dedup`, `lookup`, `unwind`, `summarize`), suivies le cas échéant par la troncature `--limit`.
-3. **Niveau Extension (WebAssembly) :** Délégation vers un module `.wasm` isolé pour les traitements métier complexes ou formats propriétaires.
+### Architecture de transformation adaptative à 3 niveaux
+1. **Niveau Unitaire Fusionné (`RowFunc` — Streaming `O(1)`) :** Les paramètres et expressions `expr` sont compilés *une seule fois* avant le parcours (`RowCompiler`), puis toutes les actions unitaires consécutives (`filter`, `compute`, `coerce`, `mask`, `hash`, `flatten`, `fill`, `pick`, `omit`, `rename`, `unwind`) sont fusionnées en **une seule passe streaming** sur `store.Each` avec écriture par lots de 512 items dans un nouveau `HybridStore` (et arrêt immédiat dès que `--limit` est atteint sur l'étape finale).
+2. **Niveau Store-to-Store (`StreamFunc` — Tri externe K-Way) :** L'action `sort` opère directement de `src store.Store` vers `dst store.Store` : en mémoire si le budget le permet, sinon par **External K-Way Merge Sort** (découpage en runs triés sur disque MessagePack + fusion par file de priorité `container/heap`).
+3. **Niveau Collection & Extension (`Func` & `.wasm`) :** Opérations nécessitant une vue globale (`dedup`, `summarize`, `lookup`) et délégation vers les modules WebAssembly isolés (`.wasm`).
 
 ### Moteur de templating de sortie (`internal/template/`)
 Lorsqu'un template est défini via `to.template` ou `--to-template` (chemin de fichier ou chaîne inline contenant `{{ ... }}`), `2g2g` propose deux modes de rendu :
@@ -78,11 +78,14 @@ Pour éviter tout couplage fort ou `switch` monolithique lors de l'ajout de fonc
 * Le helper `normalize.go` unifie automatiquement toute structure racine (objet unique `{...}` ou liste `[{...}]`) vers `[]store.Item`.
 
 ### Registre d'Actions (`internal/engine/action/registry.go`)
-* Signature universelle **`action.Func`** :
+Trois niveaux d'enregistrement permettent de concilier simplicité d'écriture et exécution en streaming :
+* **`action.RegisterRow(name, RowCompiler)` :** Enregistre une action unitaire streaming (`RowFunc`) et génère automatiquement son wrapper batch pour `Execute(...)` :
   ```go
-  type Func func(ctx context.Context, items []store.Item, params map[string]any) ([]store.Item, error)
+  type RowFunc func(ctx context.Context, item store.Item) ([]store.Item, error)
+  type RowCompiler func(params map[string]any) (RowFunc, error)
   ```
-* Chaque action native (`coerce`, `compute`, `dedup`, `fill`, `filter`, `flatten`, `hash`, `lookup`, `mask`, `omit`, `pick`, `rename`, `sort`, `summarize`, `unwind`) s'enregistre au démarrage via `action.Register(...)`.
+* **`action.RegisterStream(name, StreamFunc, Func)` :** Enregistre une action capable de transformer directement un `store.Store` vers un autre en streaming borné en mémoire (utilisé par `sort`).
+* **`action.Register(name, Func)` :** Enregistre une action globale opérant sur une collection complète (`dedup`, `summarize`, `lookup`).
 * Toute action se terminant par `.wasm` est automatiquement aiguillée vers `wasm.RunTransform`.
 
 ---
@@ -100,9 +103,10 @@ Avant de charger chaque source de taille `S`, `HybridStore` évalue l'empreinte 
 * **Facteur `5` :** Marge couvrant l'expansion d'un fichier texte en arbre `map[string]any`.
 * **Seuil à 70 % :** Dès que le budget `--max-memory` dépasse 70 %, `HybridStore` migre les items déjà en `MemoryStore` vers un `TempFileStore` (`.msgpack` dans `os.TempDir()`), libère la RAM (`runtime.GC()`) et poursuit en streaming disque jusqu'au `Close()` automatique.
 
-### Flux MessagePack et évolution vers l'inspection
-* **Streaming binaire (`.msgpack`) :** Chaque `store.Item` est encodé séquentiellement via `bufio.Writer` et relu item par item via `Each(fn)` sans recharger tout le fichier en RAM.
-* **Passerelle JSONL *(v2.1.0 / v2.2.0)* :** L'itérateur `Each(fn)` alimentera directement la commande `2g2g inspect` et le journal de rejets `dead_letter_file`.
+### Tri externe par fusion K-Way (`internal/engine/action/sort.go`)
+Lorsque le volume de données dépasse 50 % du budget `--max-memory` :
+1. **Partitionnement en runs triés :** Le flux d'entrée est découpé en lots bornés en RAM, triés via `sort.SliceStable` et écrits dans des fichiers temporaires binaires (`2g2g-sort-run-*.msgpack`) contenant les clés pré-évaluées (`sortRecord{Keys, Item}`).
+2. **Fusion par tas min (`container/heap`) :** Un décodeur MessagePack streamé (`bufio.Reader` 64 Ko) lit un élément à la fois depuis chaque run et fusionne les flux dans l'ordre exact (avec préservation de la stabilité entre runs et arrêt immédiat si `--limit` est atteint).
 
 ---
 
@@ -154,10 +158,12 @@ Les plugins sont compilés vers WASI (`plugin.wasm`) depuis n'importe quel langa
 │   └── ARCHITECTURE.md
 ├── examples/                    # Exemples de pipelines YAML et plugins
 │   ├── full/
+│   ├── lookup/
 │   ├── plugins/
 │   │   └── PLUGIN.md
 │   ├── sort/
 │   ├── standard/
+│   ├── streaming/
 │   ├── template/
 │   └── use_plugin/
 ├── internal/
@@ -200,6 +206,7 @@ Les plugins sont compilés vers WASI (`plugin.wasm`) depuis n'importe quel langa
 │   │   │   ├── unwind.go        # Action native unwind (dépliage de tableaux)
 │   │   │   └── unwind_test.go
 │   │   ├── engine.go            # Orchestrateur principal (Go2Get -> Get2Go)
+│   │   ├── engine_bench_test.go
 │   │   └── engine_test.go
 │   ├── format/
 │   │   ├── csv.go               # Codecs .csv (délimiteur configurable) et .tsv
@@ -227,6 +234,7 @@ Les plugins sont compilés vers WASI (`plugin.wasm`) depuis n'importe quel langa
 │   │   ├── memory.go            # Stockage RAM + contrôle préventif 5x
 │   │   ├── memory_test.go
 │   │   ├── store.go             # Types pivot (Item) & interface streaming Store
+│   │   ├── store_bench_test.go
 │   │   ├── tempfile.go          # Stockage disque en streaming binaire MessagePack
 │   │   └── tempfile_test.go
 │   ├── template/
