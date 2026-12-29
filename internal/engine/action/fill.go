@@ -9,11 +9,11 @@ import (
 )
 
 func init() {
-	Register("fill", fillItems)
+	RegisterRow("fill", compileFill)
 }
 
-// fillItems remplace les champs absents, nil ou vides ("") par les valeurs par défaut définies dans 'fields'.
-func fillItems(_ context.Context, items []store.Item, params map[string]any) ([]store.Item, error) {
+// compileFill valide la map de valeurs par défaut 'fields' et retourne une RowFunc streaming O(1).
+func compileFill(params map[string]any) (RowFunc, error) {
 	rawFields, ok := params["fields"]
 	if !ok {
 		return nil, fmt.Errorf("fill action error: missing required 'fields' parameter")
@@ -27,8 +27,7 @@ func fillItems(_ context.Context, items []store.Item, params map[string]any) ([]
 		return nil, fmt.Errorf("fill action error: 'fields' parameter cannot be empty")
 	}
 
-	out := make([]store.Item, len(items))
-	for i, item := range items {
+	return func(_ context.Context, item store.Item) ([]store.Item, error) {
 		filled := make(store.Item, len(item)+len(defaults))
 		maps.Copy(filled, item)
 		for k, defaultVal := range defaults {
@@ -37,8 +36,6 @@ func fillItems(_ context.Context, items []store.Item, params map[string]any) ([]
 				filled[k] = defaultVal
 			}
 		}
-		out[i] = filled
-	}
-
-	return out, nil
+		return []store.Item{filled}, nil
+	}, nil
 }

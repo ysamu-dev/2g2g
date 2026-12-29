@@ -1,0 +1,7 @@
+event_id;customer_email;status;amount;priority;region;internal_token
+EVT-2001;sophie.leroy@example.com;completed;210.00;1;EU-WEST;tok_881
+EVT-2002;thomas.roux@example.com;completed;12.50;2;US-WEST;tok_882
+EVT-2003;julie.garnier@example.com;completed;85.00;2;EU-CENTRAL;tok_883
+EVT-2004;nicolas.faure@example.com;failed;600.00;1;EU-WEST;tok_884
+EVT-2005;camille.blanc@example.com;completed;320.00;1;US-EAST;tok_885
+EVT-2006;antoine.girard@example.com;completed;45.00;3;EU-WEST;tok_886

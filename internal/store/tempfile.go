@@ -66,6 +66,11 @@ func (s *TempFileStore) SetKeepFile(keep bool) {
 	s.keepFile = keep
 }
 
+// CheckMemory est un no-op pour TempFileStore car les données sont déjà persistées sur disque.
+func (s *TempFileStore) CheckMemory(_ uint64) error {
+	return nil
+}
+
 func (s *TempFileStore) Append(items []Item) error {
 	if s.closed {
 		return errors.New("temp file store is closed")

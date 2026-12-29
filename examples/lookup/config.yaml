@@ -1,0 +1,50 @@
+# yaml-language-server: $schema=../../internal/config/schema.json
+# Exemple d'enrichissement croisé (effet LEFT JOIN SQL) via l'action `lookup` :
+#   SELECT o.*, c.name, c.tier, c.discount_rate
+#   FROM orders o
+#   LEFT JOIN customers c ON o.customer_id = c.id
+#
+# Exécution :
+#   2g2g run examples/lookup/config.yaml --dry-run -v
+
+on_error: "strict"
+
+from:
+  - "examples/lookup/data/orders.json"
+
+to:
+  file: "examples/lookup/output/enriched_orders.json"
+  delimiter: ";"
+  aggregate: "append"
+  pipeline:
+    # 1. Effet LEFT JOIN : enrichit chaque commande avec les colonnes du client correspondant
+    - action: lookup
+      params:
+        from: "examples/lookup/data/customers.csv"
+        on: "customer_id=id"
+
+    # 2. Gestion des lignes orphelines (ex: ORD-104 dont le client C-99 n'existe pas)
+    - action: fill
+      params:
+        fields:
+          name: "Client inconnu"
+          tier: "Guest"
+          discount_rate: 0.0
+
+    # 3. Typage du taux de remise (issu du CSV en string) avant calcul
+    - action: coerce
+      params:
+        fields:
+          discount_rate: "float"
+
+    # 4. Exploitation directe des colonnes issues du JOIN dans une formule expr
+    - action: compute
+      params:
+        field: "final_amount"
+        expression: "round(amount * (1 - discount_rate))"
+
+    # 5. Tri final par montant net décroissant
+    - action: sort
+      params:
+        field: "final_amount"
+        order: "desc"

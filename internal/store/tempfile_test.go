@@ -52,6 +52,9 @@ func TestTempFileStoreCRUDAndCleanup(t *testing.T) {
 	if st.Len() != 3 {
 		t.Fatalf("expected Len() == 3, got %d", st.Len())
 	}
+	if err := st.CheckMemory(1024); err != nil {
+		t.Fatalf("CheckMemory on TempFileStore should be a no-op: %v", err)
+	}
 
 	// Lecture streaming via Each + propagation d'erreur du callback
 	var names []string

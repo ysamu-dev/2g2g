@@ -10,11 +10,11 @@ import (
 )
 
 func init() {
-	Register("flatten", flattenItems)
+	RegisterRow("flatten", compileFlatten)
 }
 
-// flattenItems aplatit les objets imbriqués de chaque élément avec un séparateur.
-func flattenItems(_ context.Context, items []store.Item, params map[string]any) ([]store.Item, error) {
+// compileFlatten valide les options d'aplatissement une seule fois et retourne une RowFunc streaming O(1).
+func compileFlatten(params map[string]any) (RowFunc, error) {
 	separator := "."
 	if rawSep, exists := params["separator"]; exists {
 		sep, ok := rawSep.(string)
@@ -51,7 +51,7 @@ func flattenItems(_ context.Context, items []store.Item, params map[string]any) 
 		}
 	}
 
-	for i, item := range items {
+	return func(_ context.Context, item store.Item) ([]store.Item, error) {
 		flat := make(store.Item, len(item))
 		for _, k := range sortedKeys(item) {
 			v := item[k]
@@ -61,10 +61,8 @@ func flattenItems(_ context.Context, items []store.Item, params map[string]any) 
 			}
 			flattenEntry(flat, k, v, separator, 0, maxDepth)
 		}
-		items[i] = flat
-	}
-
-	return items, nil
+		return []store.Item{flat}, nil
+	}, nil
 }
 
 // flattenEntry déplie récursivement une entrée si sa valeur est un objet non vide et que maxDepth n'est pas atteint.
