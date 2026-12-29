@@ -58,8 +58,8 @@ tasks:
   verify:all:
     desc:
     cmds:
-      - task verify:vulnerability
-      - task verify:lint
+      - task: verify:vulnerability
+      - task: verify:lint
       - |
         {{if eq .CLI_ARGS "remote"}}
           echo "Lancement des vérifications DISTANTES..."
@@ -68,6 +68,22 @@ tasks:
           echo "Lancement des vérifications LOCALES..."
           task verify:module
         {{end}}
+
+  bench:
+    desc: "Exécute les benchmarks standards (rapides)"
+    cmds:
+      - go test -short -run=^$ -bench=. -benchmem -benchtime=1s ./...
+
+  bench:massive:
+    desc: "Exécute le benchmark de charge massive (2 fichiers = 3 millions d'items)"
+    cmds:
+      - go test -run=^$ -bench=BenchmarkEngine_MassiveFiles -benchmem -benchtime=1x -timeout=10m ./internal/engine/...
+
+  bench:all:
+    desc: "Exécute tous les benchmarks"
+    cmds:
+      - task: bench
+      - task: bench:massive
 
   test:
     desc: "Lance l'ensemble des tests unitaires et d'intégration"
