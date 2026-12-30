@@ -5,7 +5,7 @@ go run . run examples/streaming/config.yaml --dry-run -v
 
 # 2. Test grandeur nature (200 000 lignes avec plafond RAM strict de 16 Mo -> débordement MessagePack + tri externe)
 ```bash
-go run examples/streaming/data/generate_data.go
+go run -tags=notin ./examples/streaming/cmd/generate .
 go run . run examples/streaming/config.yaml --max-memory 16 -v
 rm examples/streaming/data/events_bulk.jsonl
 ```

@@ -1,4 +1,4 @@
-//go:build example
+//go:build notin
 
 package main
 
@@ -19,10 +19,14 @@ func main() {
 	if err != nil {
 		panic(err)
 	}
-	defer f.Close()
+	defer func() {
+		if closeErr := f.Close(); closeErr != nil && err == nil {
+			err = closeErr
+		}
+	}()
 
 	bw := bufio.NewWriterSize(f, 256*1024)
-	for i := 0; i < rows; i++ {
+	for i := range rows {
 		fmt.Fprintf(bw, `{"event_id": "BULK-%06d", "customer_email": "user%d@example.com", "status": "%s", "amount": %.2f, "priority": %d, "region": "%s", "internal_token": "secret_%d"}`+"\n",
 			i, i, statuses[i%len(statuses)], float64(10+(i%500)), (i%5)+1, regions[i%len(regions)], i)
 	}
