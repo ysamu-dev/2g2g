@@ -3,8 +3,19 @@ package store
 import (
 	"fmt"
 	"os"
-	"runtime"
+	"runtime/metrics"
 )
+
+const heapObjectsMetric = "/memory/classes/heap/objects:bytes"
+
+func currentHeapObjectsBytes() uint64 {
+	sample := [1]metrics.Sample{{Name: heapObjectsMetric}}
+	metrics.Read(sample[:])
+	if sample[0].Value.Kind() == metrics.KindUint64 {
+		return sample[0].Value.Uint64()
+	}
+	return 0
+}
 
 type MemoryStore struct {
 	items           []Item
@@ -20,23 +31,21 @@ func NewMemoryStore(maxMemoryBytes uint64) *MemoryStore {
 	}
 }
 
-// CheckMemory vérifie si l'allocation estimée fait dépasser le seuil de 70 %.
+// CheckMemory vérifie si l'allocation estimée fait dépasser le seuil de 70 % sans bloquer le runtime (zéro STW).
 func (s *MemoryStore) CheckMemory(estimatedBytes uint64) error {
 	if s.memoryThreshold == 0 {
 		return nil
 	}
 
-	var m runtime.MemStats
-	runtime.ReadMemStats(&m)
-
-	if (m.HeapAlloc + estimatedBytes) > s.memoryThreshold {
+	heapBytes := currentHeapObjectsBytes()
+	if (heapBytes + estimatedBytes) > s.memoryThreshold {
 		return fmt.Errorf("memory threshold exceeded (estimated: %d Mo, threshold: %d Mo)",
-			(m.HeapAlloc+estimatedBytes)/(1024*1024), s.memoryThreshold/(1024*1024))
+			(heapBytes+estimatedBytes)/(1024*1024), s.memoryThreshold/(1024*1024))
 	}
 	return nil
 }
 
-// CheckFileMemory applique la formule : HeapAlloc + (S * 5)
+// CheckFileMemory applique la formule : HeapObjects + (S * 5)
 func (s *MemoryStore) CheckFileMemory(filePath string) error {
 	info, err := os.Stat(filePath)
 	if err != nil {

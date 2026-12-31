@@ -247,7 +247,7 @@ func BenchmarkRelease_Matrix(b *testing.B) {
 		{label: "DefaultRAM", maxMem: ""},
 	}
 	heavyMemProfiles := []memProfile{
-		{label: "LowRAM_15MB", maxMem: "15"},
+		{label: "LowRAM_64MB", maxMem: "64"},
 		{label: "DefaultRAM", maxMem: ""},
 		{label: "MidRAM_2GB", maxMem: "2048"},
 		{label: "FullRAM_10GB", maxMem: "10240"},

@@ -357,7 +357,7 @@ func printMarkdown(w io.Writer, versions []string, entries []benchEntry) {
 
 func isHeavyBenchmark(name string) bool {
 	return strings.Contains(name, "Massive") ||
-		strings.Contains(name, "/100k/") ||
+		//strings.Contains(name, "/100k/") ||
 		strings.Contains(name, "/1M/") ||
 		strings.Contains(name, "/4M/")
 }

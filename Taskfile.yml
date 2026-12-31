@@ -86,40 +86,48 @@ tasks:
 
   # usage: task bench:release VERBOSE=true
   # usage: task bench:release RELEASE=v1.0.0 VERBOSE=true
+  # usage: task bench:release RELEASE=v2.0.0-dev BUILD=true
   bench:release:
     desc: "Teste un tag"
     vars:
       GOOS: '{{.GOOS | default OS}}'
       EXT: '{{if eq .GOOS "windows"}}.exe{{end}}'
       RELEASE: '{{.RELEASE | default "v1.4.0"}}'
+      BUILD: '{{.BUILD | default "false"}}'
       V_FLAG: '{{if eq .VERBOSE "true"}}-v{{end}}'
       V_FILE: '{{if eq .VERBOSE "true"}}_verbose{{end}}'
     cmds:
       - |
+        set -e
+        if [ "{{.BUILD}}" = "true" ]; then
+          rm -f {{.BENCH_DIR}}/releases/2g2g-{{.GOOS}}-amd64-{{.RELEASE}}{{.EXT}}
+          go build -trimpath -ldflags "{{.LDFLAGS}}" -o ./{{.BENCH_DIR}}/releases/2g2g-{{.GOOS}}-amd64-{{.RELEASE}}{{.EXT}} .
+        fi
         RESULT_FILE="{{.BENCH_DIR}}/results/{{.RELEASE}}{{.V_FILE}}.txt"
         rm -f "$RESULT_FILE"
         BIN_PATH="{{.ROOT_DIR}}/{{.BENCH_DIR}}/releases/2g2g-{{.GOOS}}-amd64-{{.RELEASE}}{{.EXT}}" \
         go test -count=1 {{.V_FLAG}} -run=^$ -bench=BenchmarkRelease_Matrix -benchtime=2x -timeout=20m ./{{.BENCH_DIR}} > "$RESULT_FILE"
 
 
-  # usage: task bench:releases CURR_VERS=v2.0.0-dev
+  # usage: task bench:releases CURR_RELEASE=v2.0.0-dev
+  # usage: task bench:releases CURR_RELEASE=v2.0.0-dev SKIP_BUILD=true
   bench:releases:
     desc: "Compare les performances de v1.0.0 jusqu'à la version courante"
     vars:
       GOOS: '{{.GOOS | default OS}}'
       EXT: '{{if eq .GOOS "windows"}}.exe{{end}}'
-      CURR_VERS: '{{.CURR_VERS | default .VERSION}}'
-      RELEASES: v1.0.0 v1.1.0 v1.2.0 v1.3.0 v1.4.0 {{.CURR_VERS}}
+      CURR_RELEASE: '{{.CURR_RELEASE | default .VERSION}}'
+      RELEASES: v1.0.0 v1.1.0 v1.2.0 v1.3.0 v1.4.0 {{.CURR_RELEASE}}
       V_FLAG: '{{if eq .VERBOSE "true"}}-v{{end}}'
       SKIP_BUILD: '{{.SKIP_BUILD | default "false"}}'
     cmds:
       # 1. Si SKIP_BUILD != true : compile la version courante ET supprime son ancien résultat
       - |
         if [ "{{.SKIP_BUILD}}" != "true" ]; then
-          echo "Compilation de {{.CURR_VERS}}..."
-          go build -trimpath -ldflags "{{.LDFLAGS}}" -o ./{{.BENCH_DIR}}/releases/2g2g-{{.GOOS}}-amd64-{{.CURR_VERS}}{{.EXT}} .
+          echo "Compilation de {{.CURR_RELEASE}}..."
+          go build -trimpath -ldflags "{{.LDFLAGS}}" -o ./{{.BENCH_DIR}}/releases/2g2g-{{.GOOS}}-amd64-{{.CURR_RELEASE}}{{.EXT}} .
           echo "Suppression des résultats de la version courante..."
-          rm -f "{{.BENCH_DIR}}/results/{{.CURR_VERS}}.txt"
+          rm -f "{{.BENCH_DIR}}/results/{{.CURR_RELEASE}}.txt"
         else
           echo "Build ignoré (SKIP_BUILD=true)."
         fi

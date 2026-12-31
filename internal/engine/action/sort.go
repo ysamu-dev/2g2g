@@ -8,8 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"runtime"
-	"sort"
+	"slices"
 	"strings"
 
 	"github.com/ysamu-dev/2g2g/v2/internal/store"
@@ -50,8 +49,6 @@ type indexedItem struct {
 	keys []any
 }
 
-// sortRecord est sérialisé dans les fichiers runs MessagePack afin d'éviter
-// de réévaluer les expressions expr lors de la fusion K-Way.
 type sortRecord struct {
 	Keys []any      `msgpack:"k"`
 	Item store.Item `msgpack:"i"`
@@ -69,7 +66,6 @@ func appendSortBatch(dst store.Store, batch []store.Item) error {
 	return dst.Append(batch)
 }
 
-// compileSortPlan valide les paramètres de tri une seule fois et construit les extracteurs et comparateurs.
 func compileSortPlan(params map[string]any) (*sortPlan, error) {
 	field, _ := params["field"].(string)
 	expression, _ := params["expression"].(string)
@@ -165,7 +161,6 @@ func compileSortPlan(params map[string]any) (*sortPlan, error) {
 	}, nil
 }
 
-// sortItems exécute le tri en mémoire (utilisé par Execute() et les tests unitaires).
 func sortItems(_ context.Context, items []store.Item, params map[string]any) ([]store.Item, error) {
 	plan, err := compileSortPlan(params)
 	if err != nil {
@@ -181,8 +176,14 @@ func sortItems(_ context.Context, items []store.Item, params map[string]any) ([]
 		indexed[i] = indexedItem{item: item, keys: keys}
 	}
 
-	sort.SliceStable(indexed, func(i, j int) bool {
-		return plan.less(indexed[i].keys, indexed[j].keys)
+	slices.SortStableFunc(indexed, func(a, b indexedItem) int {
+		if plan.less(a.keys, b.keys) {
+			return -1
+		}
+		if plan.less(b.keys, a.keys) {
+			return 1
+		}
+		return 0
 	})
 
 	for i, entry := range indexed {
@@ -191,8 +192,6 @@ func sortItems(_ context.Context, items []store.Item, params map[string]any) ([]
 	return items, nil
 }
 
-// sortStream exécute un tri en mémoire si le budget le permet, sinon bascule automatiquement
-// vers un tri externe par fusion K-Way sur disque (External Merge Sort via MessagePack + Min-Heap).
 func sortStream(ctx context.Context, src store.Store, dst store.Store, params map[string]any, opts StreamOptions) error {
 	plan, err := compileSortPlan(params)
 	if err != nil {
@@ -212,17 +211,26 @@ func sortStream(ctx context.Context, src store.Store, dst store.Store, params ma
 		}
 	}()
 
-	chunk := make([]indexedItem, 0, min(src.Len(), 4096))
+	initCap := min(src.Len(), 65536)
+	chunk := make([]indexedItem, 0, initCap)
 	var chunkBytes uint64
 	globalIdx := 0
+
+	cmpIndexed := func(a, b indexedItem) int {
+		if plan.less(a.keys, b.keys) {
+			return -1
+		}
+		if plan.less(b.keys, a.keys) {
+			return 1
+		}
+		return 0
+	}
 
 	flushChunkToDisk := func() error {
 		if len(chunk) == 0 {
 			return nil
 		}
-		sort.SliceStable(chunk, func(i, j int) bool {
-			return plan.less(chunk[i].keys, chunk[j].keys)
-		})
+		slices.SortStableFunc(chunk, cmpIndexed)
 
 		reader, err := writeSortedRun(chunk)
 		if err != nil {
@@ -233,7 +241,6 @@ func sortStream(ctx context.Context, src store.Store, dst store.Store, params ma
 		clear(chunk)
 		chunk = chunk[:0]
 		chunkBytes = 0
-		runtime.GC()
 		return nil
 	}
 
@@ -263,9 +270,7 @@ func sortStream(ctx context.Context, src store.Store, dst store.Store, params ma
 
 	// Voie rapide 100 % RAM : aucun run disque n'a été nécessaire
 	if len(runs) == 0 {
-		sort.SliceStable(chunk, func(i, j int) bool {
-			return plan.less(chunk[i].keys, chunk[j].keys)
-		})
+		slices.SortStableFunc(chunk, cmpIndexed)
 
 		limit := len(chunk)
 		if opts.Limit > 0 && opts.Limit < limit {
@@ -288,7 +293,6 @@ func sortStream(ctx context.Context, src store.Store, dst store.Store, params ma
 		return nil
 	}
 
-	// Vide le reliquat éventuel dans un dernier run disque
 	if err := flushChunkToDisk(); err != nil {
 		return err
 	}
@@ -310,7 +314,7 @@ func writeSortedRun(entries []indexedItem) (*sortRunReader, error) {
 		return nil, fmt.Errorf("create sort run file: %w", err)
 	}
 
-	bw := bufio.NewWriterSize(f, 64*1024)
+	bw := bufio.NewWriterSize(f, 256*1024)
 	enc := msgpack.NewEncoder(bw)
 	enc.SetCustomStructTag("msgpack")
 
@@ -338,7 +342,7 @@ func writeSortedRun(entries []indexedItem) (*sortRunReader, error) {
 		return nil, fmt.Errorf("seek sort run file: %w", err)
 	}
 
-	br := bufio.NewReaderSize(f, 64*1024)
+	br := bufio.NewReaderSize(f, 256*1024)
 	dec := msgpack.NewDecoder(br)
 	dec.SetCustomStructTag("msgpack")
 	dec.SetMapDecoder(func(d *msgpack.Decoder) (any, error) {
@@ -382,7 +386,6 @@ func (r *sortRunReader) Close() error {
 	return err
 }
 
-// mergeHeap implémente heap.Interface pour la fusion K-Way stable (départage par index de run).
 type mergeHeap struct {
 	runs []*sortRunReader
 	less func(a, b []any) bool
@@ -465,7 +468,6 @@ func mergeSortedRuns(ctx context.Context, runs []*sortRunReader, dst store.Store
 	return nil
 }
 
-// parseSortBy décode une liste de spécifications "champ" ou "champ:asc|desc".
 func parseSortBy(raw any) ([]sortCriterion, error) {
 	var specs []string
 	switch v := raw.(type) {
@@ -513,7 +515,6 @@ func parseSortBy(raw any) ([]sortCriterion, error) {
 	return criteria, nil
 }
 
-// compareSortKeys compare deux clés de tri numériquement si possible, sinon lexicographiquement.
 func compareSortKeys(a, b any) int {
 	numA, okA := toFloat64(a)
 	numB, okB := toFloat64(b)
@@ -527,20 +528,23 @@ func compareSortKeys(a, b any) int {
 		return 0
 	}
 
-	strA := fmt.Sprintf("%v", a)
-	strB := fmt.Sprintf("%v", b)
-	return strings.Compare(strA, strB)
+	if strA, okA := a.(string); okA {
+		if strB, okB := b.(string); okB {
+			return strings.Compare(strA, strB)
+		}
+	}
+
+	return strings.Compare(fmt.Sprintf("%v", a), fmt.Sprintf("%v", b))
 }
 
-// toFloat64 convertit les types numériques Go courants en float64.
 func toFloat64(v any) (float64, bool) {
 	switch n := v.(type) {
+	case float64:
+		return n, true
 	case int:
 		return float64(n), true
 	case int64:
 		return float64(n), true
-	case float64:
-		return n, true
 	case float32:
 		return float64(n), true
 	default:

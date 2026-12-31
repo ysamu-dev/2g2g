@@ -134,6 +134,111 @@ func TestEngineStreamingPipelineAndLimit(t *testing.T) {
 	}
 }
 
+func TestEngineDirectJSONLAndStoreJSONLStreaming(t *testing.T) {
+	tmpDir := t.TempDir()
+	validSrc := filepath.Join(tmpDir, "valid.jsonl")
+	brokenSrc := filepath.Join(tmpDir, "broken.jsonl")
+	subDir := filepath.Join(tmpDir, "sub_dir")
+	_ = os.Mkdir(subDir, 0o755)
+
+	var sb strings.Builder
+	for i := 0; i < 20; i++ {
+		fmt.Fprintf(&sb, `{"id": %d, "active": %t, "price": 10.0}`+"\n", i, i%2 == 0)
+	}
+	_ = os.WriteFile(validSrc, []byte(sb.String()), 0o644)
+	_ = os.WriteFile(brokenSrc, []byte("{bad json\n"), 0o644)
+
+	// 1. Fast-Path direct JSONL (runDirectJSONLStream) avec Verbose + Limit
+	outDirect := filepath.Join(tmpDir, "direct_out.jsonl")
+	cfgDirect := &config.Config{
+		OnError: "strict",
+		From:    config.FromConfig{Files: []string{validSrc}},
+		To: config.ToConfig{
+			File: outDirect,
+			Pipeline: []config.StepConfig{
+				{Action: "filter", Params: map[string]any{"condition": "active == true"}},
+			},
+		},
+	}
+	if err := Run(cfgDirect, Options{MaxMemory: testDefaultMem, Verbose: true, Limit: 3}); err != nil {
+		t.Fatalf("direct JSONL streaming failed: %v", err)
+	}
+	rawDirect, _ := os.ReadFile(outDirect)
+	parsedDirect, err := format.Parse(".jsonl", rawDirect)
+	if err != nil || len(parsedDirect) != 3 {
+		t.Fatalf("expected 3 JSONL items, got len=%d err=%v", len(parsedDirect), err)
+	}
+
+	// 2. Mode tolerant sur runDirectJSONLStream (ignore répertoire et fichier cassé)
+	cfgTolerant := &config.Config{
+		OnError: "tolerant",
+		From:    config.FromConfig{Files: []string{subDir, brokenSrc, validSrc}},
+		To:      config.ToConfig{File: outDirect},
+	}
+	if err := Run(cfgTolerant, Options{MaxMemory: testDefaultMem}); err != nil {
+		t.Fatalf("tolerant direct JSONL failed: %v", err)
+	}
+
+	// 3. Mode strict sur runDirectJSONLStream (erreurs lecture, parsing, RowFunc, CheckFileMemory)
+	cfgStrictRead := &config.Config{
+		OnError: "strict",
+		From:    config.FromConfig{Files: []string{subDir}},
+		To:      config.ToConfig{File: outDirect},
+	}
+	if err := Run(cfgStrictRead, Options{MaxMemory: testDefaultMem}); err == nil {
+		t.Error("expected strict read error in direct JSONL")
+	}
+
+	cfgStrictParse := &config.Config{
+		OnError: "strict",
+		From:    config.FromConfig{Files: []string{brokenSrc}},
+		To:      config.ToConfig{File: outDirect},
+	}
+	if err := Run(cfgStrictParse, Options{MaxMemory: testDefaultMem}); err == nil {
+		t.Error("expected strict parse error in direct JSONL")
+	}
+
+	cfgRowErr := &config.Config{
+		OnError: "strict",
+		From:    config.FromConfig{Files: []string{validSrc}},
+		To: config.ToConfig{
+			File: outDirect,
+			Pipeline: []config.StepConfig{
+				{Action: "compute", Params: map[string]any{"field": "x", "expression": "missing_var.y"}},
+			},
+		},
+	}
+	if err := Run(cfgRowErr, Options{MaxMemory: testDefaultMem}); err == nil {
+		t.Error("expected RowFunc error in direct JSONL")
+	}
+
+	// CheckFileMemory dépassé dans runDirectJSONLStream
+	if err := Run(cfgDirect, Options{MaxMemory: 100}); err == nil {
+		t.Error("expected CheckFileMemory error in direct JSONL")
+	}
+
+	// 4. writeStoreJSONL (quand une étape globale comme 'dedup' précède une sortie .jsonl)
+	outStoreJSONL := filepath.Join(tmpDir, "store_out.jsonl")
+	cfgStoreJSONL := &config.Config{
+		OnError: "strict",
+		From:    config.FromConfig{Files: []string{validSrc}},
+		To: config.ToConfig{
+			File: outStoreJSONL,
+			Pipeline: []config.StepConfig{
+				{Action: "dedup", Params: map[string]any{"field": "id"}},
+			},
+		},
+	}
+	if err := Run(cfgStoreJSONL, Options{MaxMemory: testDefaultMem, Verbose: true, Limit: 4}); err != nil {
+		t.Fatalf("writeStoreJSONL failed: %v", err)
+	}
+	rawStoreJSONL, _ := os.ReadFile(outStoreJSONL)
+	parsedStoreJSONL, err := format.Parse(".jsonl", rawStoreJSONL)
+	if err != nil || len(parsedStoreJSONL) != 4 {
+		t.Fatalf("expected 4 items from writeStoreJSONL, got len=%d err=%v", len(parsedStoreJSONL), err)
+	}
+}
+
 func TestEngineCSVCustomDelimiters(t *testing.T) {
 	tmpDir := t.TempDir()
 	srcCSV := filepath.Join(tmpDir, "in.csv")
@@ -252,7 +357,6 @@ func TestEngineErrors(t *testing.T) {
 			From: config.FromConfig{Files: []string{validSrc}},
 			To:   config.ToConfig{File: outSpill},
 		}
-		// Budget minuscule (100 octets) -> bascule automatiquement sur TempFileStore MessagePack
 		if err := Run(cfg, Options{MaxMemory: 100, Verbose: true}); err != nil {
 			t.Fatalf("expected pipeline to succeed via disk spill, got error: %v", err)
 		}
@@ -380,7 +484,6 @@ func TestEngineTemplateRendering(t *testing.T) {
 			},
 		}
 
-		// 1. Rendu avec le template défini dans la config
 		if err := Run(cfg, Options{MaxMemory: testDefaultMem, Verbose: true}); err != nil {
 			t.Fatalf("template rendering from config failed: %v", err)
 		}
@@ -389,7 +492,6 @@ func TestEngineTemplateRendering(t *testing.T) {
 			t.Errorf("unexpected output from config template: err=%v out=%q", err, string(got))
 		}
 
-		// 2. Surcharge via Options.ToTemplate (--to-template)
 		if err := Run(cfg, Options{MaxMemory: testDefaultMem, ToTemplate: "- CLI: {{ upper .name }}"}); err != nil {
 			t.Fatalf("template rendering with CLI override failed: %v", err)
 		}
@@ -516,17 +618,18 @@ func TestEngineStoreErrors(t *testing.T) {
 	})
 
 	t.Run("streaming batch CheckMemory/Append and Each errors", func(t *testing.T) {
-		cfgWithRow := &config.Config{
+		// Un bloc RowFunc après 'dedup' force l'exécution de la boucle RowFunc de runPipeline (callCount == 2)
+		cfgWithPostRow := &config.Config{
 			From: config.FromConfig{Files: []string{validSrc}},
 			To: config.ToConfig{
 				File: filepath.Join(tmpDir, "out.json"),
 				Pipeline: []config.StepConfig{
+					{Action: "dedup", Params: map[string]any{"field": "id"}},
 					{Action: "filter", Params: map[string]any{"condition": "id == 1"}},
 				},
 			},
 		}
 
-		// Erreur CheckMemory / Append dans appendStreamBatch
 		callCount := 0
 		newStore = func(maxMemory uint64) engineStore {
 			callCount++
@@ -538,7 +641,7 @@ func TestEngineStoreErrors(t *testing.T) {
 			}
 			return store.NewMemoryStore(maxMemory)
 		}
-		if err := Run(cfgWithRow, Options{MaxMemory: testDefaultMem}); err == nil {
+		if err := Run(cfgWithPostRow, Options{MaxMemory: testDefaultMem}); err == nil {
 			t.Error("expected stream Append error")
 		}
 
@@ -597,11 +700,13 @@ func TestEngineRemainingCoverageBranches(t *testing.T) {
 	}
 
 	// 2. Erreur CheckMemory dans appendStreamBatch + erreur Append dans la boucle >= 512 items
+	//    (à la fois en ingestion fusionnée callCount==1 et en runPipeline après dedup callCount==2)
 	cfgStreaming := &config.Config{
 		From: config.FromConfig{Files: []string{bigSrc}},
 		To: config.ToConfig{
 			File: filepath.Join(tmpDir, "out.json"),
 			Pipeline: []config.StepConfig{
+				{Action: "dedup", Params: map[string]any{"field": "id"}},
 				{Action: "filter", Params: map[string]any{"condition": "id >= 0"}},
 			},
 		},
@@ -636,10 +741,29 @@ func TestEngineRemainingCoverageBranches(t *testing.T) {
 	if err := Run(cfgStreaming, Options{MaxMemory: testDefaultMem}); err == nil {
 		t.Error("expected Append error when batch reaches streamBatchSize (512)")
 	}
+
+	// Erreur CheckMemory / Append directement lors de l'ingestion fusionnée (callCount == 1)
+	cfgLeadingStream := &config.Config{
+		From: config.FromConfig{Files: []string{bigSrc}},
+		To: config.ToConfig{
+			File: filepath.Join(tmpDir, "out.json"),
+			Pipeline: []config.StepConfig{
+				{Action: "filter", Params: map[string]any{"condition": "id >= 0"}},
+			},
+		},
+	}
+	newStore = func(maxMemory uint64) engineStore {
+		return &failingStore{
+			engineStore: store.NewMemoryStore(maxMemory),
+			appendErr:   fmt.Errorf("simulated leading stream batch Append error"),
+		}
+	}
+	if err := Run(cfgLeadingStream, Options{MaxMemory: testDefaultMem}); err == nil {
+		t.Error("expected Append error in ingestFilesIntoStore")
+	}
 	newStore = origNewStore
 
 	// 3. Branche 3 de runPipeline (action globale classique 'dedup') :
-	//    - Nominal + Verbose + Limit -> déclenche aussi `len(items) >= limit` dans collectFinalItems
 	outDedup := filepath.Join(tmpDir, "out_dedup.json")
 	cfgBatchNominal := &config.Config{
 		From: config.FromConfig{Files: []string{validSrc}},
@@ -654,13 +778,12 @@ func TestEngineRemainingCoverageBranches(t *testing.T) {
 		t.Fatalf("unexpected error on batch action with Limit: %v", err)
 	}
 
-	//    - Erreur action.Execute dans une action globale classique
 	cfgBatchExecErr := &config.Config{
 		From: config.FromConfig{Files: []string{validSrc}},
 		To: config.ToConfig{
 			File: outDedup,
 			Pipeline: []config.StepConfig{
-				{Action: "dedup", Params: map[string]any{}}, // manque 'field' ou 'fields'
+				{Action: "dedup", Params: map[string]any{}},
 			},
 		},
 	}
@@ -668,7 +791,6 @@ func TestEngineRemainingCoverageBranches(t *testing.T) {
 		t.Error("expected action.Execute error on invalid dedup params")
 	}
 
-	//    - Erreur st.All() lors de l'exécution d'une action globale classique
 	newStore = func(maxMemory uint64) engineStore {
 		return &failingStore{
 			engineStore: store.NewMemoryStore(maxMemory),
