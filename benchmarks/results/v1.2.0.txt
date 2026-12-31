@@ -1,0 +1,60 @@
+goos: windows
+goarch: amd64
+pkg: github.com/ysamu-dev/2g2g/v2/benchmarks
+cpu: 11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz
+BenchmarkRelease_Matrix/ManySmallFiles/1k/1_MergeOnly_DefaultRAM-16         	       2	  66648750 ns/op	   1.54 MB/s	       163.6 cpu-pct	         0 disk-MB	     14960 rows/s	        16.89 rss-MB
+BenchmarkRelease_Matrix/ManySmallFiles/1k/2_Sort_DefaultRAM-16              	       2	  66270150 ns/op	   1.55 MB/s	        94.46 cpu-pct	         0 disk-MB	     15114 rows/s	        16.95 rss-MB
+BenchmarkRelease_Matrix/ManySmallFiles/1k/3_Stream_DefaultRAM-16            	       2	  64674300 ns/op	   1.57 MB/s	        72.21 cpu-pct	         0 disk-MB	     15404 rows/s	        16.79 rss-MB
+BenchmarkRelease_Matrix/ManySmallFiles/10k/1_MergeOnly_DefaultRAM-16        	       2	 207526400 ns/op	   5.10 MB/s	       139.3 cpu-pct	         0 disk-MB	     48195 rows/s	        26.68 rss-MB
+BenchmarkRelease_Matrix/ManySmallFiles/10k/2_Sort_DefaultRAM-16             	       2	 195322700 ns/op	   5.41 MB/s	       100.1 cpu-pct	         0 disk-MB	     51244 rows/s	        26.93 rss-MB
+BenchmarkRelease_Matrix/ManySmallFiles/10k/3_Stream_DefaultRAM-16           	       2	 193911850 ns/op	   5.39 MB/s	       108.8 cpu-pct	         0 disk-MB	     51588 rows/s	        24.71 rss-MB
+BenchmarkRelease_Matrix/ManySmallFiles/100k/1_MergeOnly_DefaultRAM-16       	       2	 597772100 ns/op	  18.15 MB/s	       104.5 cpu-pct	         0 disk-MB	    167253 rows/s	       145.8 rss-MB
+BenchmarkRelease_Matrix/ManySmallFiles/100k/2_Sort_DefaultRAM-16            	       2	 708205300 ns/op	  15.32 MB/s	       118.0 cpu-pct	         0 disk-MB	    141188 rows/s	       147.3 rss-MB
+BenchmarkRelease_Matrix/ManySmallFiles/100k/3_Stream_DefaultRAM-16          	       2	 636072750 ns/op	  16.89 MB/s	       127.7 cpu-pct	         0 disk-MB	    157169 rows/s	       101.4 rss-MB
+BENCH_STATUS	BenchmarkRelease_Matrix/ManySmallFiles/1M/1_MergeOnly_LowRAM_64MB	OOM_LIMIT
+BENCH_STATUS	BenchmarkRelease_Matrix/ManySmallFiles/1M/1_MergeOnly_DefaultRAM	OOM_LIMIT
+BenchmarkRelease_Matrix/ManySmallFiles/1M/1_MergeOnly_MidRAM_2GB-16         	       2	3735686850 ns/op	  29.84 MB/s	       129.9 cpu-pct	         0 disk-MB	    267714 rows/s	      1269 rss-MB
+BenchmarkRelease_Matrix/ManySmallFiles/1M/1_MergeOnly_FullRAM_10GB-16       	       2	3779746800 ns/op	  29.49 MB/s	       126.3 cpu-pct	         0 disk-MB	    264586 rows/s	      1312 rss-MB
+BENCH_STATUS	BenchmarkRelease_Matrix/ManySmallFiles/1M/2_Sort_LowRAM_64MB	OOM_LIMIT
+BENCH_STATUS	BenchmarkRelease_Matrix/ManySmallFiles/1M/2_Sort_DefaultRAM	OOM_LIMIT
+BenchmarkRelease_Matrix/ManySmallFiles/1M/2_Sort_MidRAM_2GB-16              	       2	5455322200 ns/op	  20.43 MB/s	       129.0 cpu-pct	         0 disk-MB	    183300 rows/s	      1313 rss-MB
+BenchmarkRelease_Matrix/ManySmallFiles/1M/2_Sort_FullRAM_10GB-16            	       2	5347220200 ns/op	  20.84 MB/s	       123.3 cpu-pct	         0 disk-MB	    187023 rows/s	      1312 rss-MB
+BENCH_STATUS	BenchmarkRelease_Matrix/ManySmallFiles/1M/3_Stream_LowRAM_64MB	OOM_LIMIT
+BENCH_STATUS	BenchmarkRelease_Matrix/ManySmallFiles/1M/3_Stream_DefaultRAM	OOM_LIMIT
+BenchmarkRelease_Matrix/ManySmallFiles/1M/3_Stream_MidRAM_2GB-16            	       2	4188846150 ns/op	  26.37 MB/s	       128.0 cpu-pct	         0 disk-MB	    238742 rows/s	       989.3 rss-MB
+BenchmarkRelease_Matrix/ManySmallFiles/1M/3_Stream_FullRAM_10GB-16          	       2	4201419500 ns/op	  26.29 MB/s	       121.1 cpu-pct	         0 disk-MB	    238030 rows/s	       973.7 rss-MB
+BenchmarkRelease_Matrix/FewLargeFiles/1k/1_MergeOnly_DefaultRAM-16          	       2	  49403200 ns/op	   2.07 MB/s	        94.86 cpu-pct	         0 disk-MB	     20236 rows/s	        15.86 rss-MB
+BenchmarkRelease_Matrix/FewLargeFiles/1k/2_Sort_DefaultRAM-16               	       2	  49282700 ns/op	   2.08 MB/s	        95.19 cpu-pct	         0 disk-MB	     20307 rows/s	        16.00 rss-MB
+BenchmarkRelease_Matrix/FewLargeFiles/1k/3_Stream_DefaultRAM-16             	       2	  49300650 ns/op	   2.06 MB/s	       111.2 cpu-pct	         0 disk-MB	     20330 rows/s	        16.00 rss-MB
+BenchmarkRelease_Matrix/FewLargeFiles/10k/1_MergeOnly_DefaultRAM-16         	       2	  80236900 ns/op	  13.14 MB/s	        97.14 cpu-pct	         0 disk-MB	    124344 rows/s	        26.31 rss-MB
+BenchmarkRelease_Matrix/FewLargeFiles/10k/2_Sort_DefaultRAM-16              	       2	 122012450 ns/op	   8.64 MB/s	        83.13 cpu-pct	         0 disk-MB	     81855 rows/s	        26.43 rss-MB
+BenchmarkRelease_Matrix/FewLargeFiles/10k/3_Stream_DefaultRAM-16            	       2	 114896350 ns/op	   9.09 MB/s	       101.5 cpu-pct	         0 disk-MB	     86637 rows/s	        24.71 rss-MB
+BenchmarkRelease_Matrix/FewLargeFiles/100k/1_MergeOnly_DefaultRAM-16        	       2	 359677500 ns/op	  30.15 MB/s	       158.6 cpu-pct	         0 disk-MB	    278136 rows/s	       153.3 rss-MB
+BenchmarkRelease_Matrix/FewLargeFiles/100k/2_Sort_DefaultRAM-16             	       2	 628663550 ns/op	  17.25 MB/s	       114.3 cpu-pct	         0 disk-MB	    159001 rows/s	       151.9 rss-MB
+BenchmarkRelease_Matrix/FewLargeFiles/100k/3_Stream_DefaultRAM-16           	       2	 390136700 ns/op	  27.54 MB/s	       110.2 cpu-pct	         0 disk-MB	    256415 rows/s	       110.3 rss-MB
+BENCH_STATUS	BenchmarkRelease_Matrix/FewLargeFiles/1M/1_MergeOnly_LowRAM_64MB	OOM_LIMIT
+BENCH_STATUS	BenchmarkRelease_Matrix/FewLargeFiles/1M/1_MergeOnly_DefaultRAM	OOM_LIMIT
+BenchmarkRelease_Matrix/FewLargeFiles/1M/1_MergeOnly_MidRAM_2GB-16          	       2	3041443250 ns/op	  36.64 MB/s	       132.6 cpu-pct	         0 disk-MB	    328835 rows/s	      1245 rss-MB
+BenchmarkRelease_Matrix/FewLargeFiles/1M/1_MergeOnly_FullRAM_10GB-16        	       2	3061685200 ns/op	  36.40 MB/s	       131.4 cpu-pct	         0 disk-MB	    326651 rows/s	      1264 rss-MB
+BENCH_STATUS	BenchmarkRelease_Matrix/FewLargeFiles/1M/2_Sort_LowRAM_64MB	OOM_LIMIT
+BENCH_STATUS	BenchmarkRelease_Matrix/FewLargeFiles/1M/2_Sort_DefaultRAM	OOM_LIMIT
+BenchmarkRelease_Matrix/FewLargeFiles/1M/2_Sort_MidRAM_2GB-16               	       2	4654386500 ns/op	  23.94 MB/s	       124.2 cpu-pct	         0 disk-MB	    214864 rows/s	      1288 rss-MB
+BenchmarkRelease_Matrix/FewLargeFiles/1M/2_Sort_FullRAM_10GB-16             	       2	4647005600 ns/op	  23.98 MB/s	       124.8 cpu-pct	         0 disk-MB	    215207 rows/s	      1288 rss-MB
+BENCH_STATUS	BenchmarkRelease_Matrix/FewLargeFiles/1M/3_Stream_LowRAM_64MB	OOM_LIMIT
+BENCH_STATUS	BenchmarkRelease_Matrix/FewLargeFiles/1M/3_Stream_DefaultRAM	OOM_LIMIT
+BenchmarkRelease_Matrix/FewLargeFiles/1M/3_Stream_MidRAM_2GB-16             	       2	3410307200 ns/op	  32.38 MB/s	       128.3 cpu-pct	         0 disk-MB	    293255 rows/s	      1023 rss-MB
+BenchmarkRelease_Matrix/FewLargeFiles/1M/3_Stream_FullRAM_10GB-16           	       2	3424622700 ns/op	  32.25 MB/s	       129.1 cpu-pct	         0 disk-MB	    291999 rows/s	      1032 rss-MB
+BENCH_STATUS	BenchmarkRelease_Matrix/FewLargeFiles/4M/1_MergeOnly_LowRAM_64MB	OOM_LIMIT
+BENCH_STATUS	BenchmarkRelease_Matrix/FewLargeFiles/4M/1_MergeOnly_DefaultRAM	OOM_LIMIT
+BENCH_STATUS	BenchmarkRelease_Matrix/FewLargeFiles/4M/1_MergeOnly_MidRAM_2GB	OOM_LIMIT
+BenchmarkRelease_Matrix/FewLargeFiles/4M/1_MergeOnly_FullRAM_10GB-16        	       2	12302225900 ns/op	  37.05 MB/s	       135.2 cpu-pct	         0 disk-MB	    325153 rows/s	      5082 rss-MB
+BENCH_STATUS	BenchmarkRelease_Matrix/FewLargeFiles/4M/2_Sort_LowRAM_64MB	OOM_LIMIT
+BENCH_STATUS	BenchmarkRelease_Matrix/FewLargeFiles/4M/2_Sort_DefaultRAM	OOM_LIMIT
+BENCH_STATUS	BenchmarkRelease_Matrix/FewLargeFiles/4M/2_Sort_MidRAM_2GB	OOM_LIMIT
+BenchmarkRelease_Matrix/FewLargeFiles/4M/2_Sort_FullRAM_10GB-16             	       2	18960260250 ns/op	  24.04 MB/s	       125.3 cpu-pct	         0 disk-MB	    210974 rows/s	      5189 rss-MB
+BENCH_STATUS	BenchmarkRelease_Matrix/FewLargeFiles/4M/3_Stream_LowRAM_64MB	OOM_LIMIT
+BENCH_STATUS	BenchmarkRelease_Matrix/FewLargeFiles/4M/3_Stream_DefaultRAM	OOM_LIMIT
+BENCH_STATUS	BenchmarkRelease_Matrix/FewLargeFiles/4M/3_Stream_MidRAM_2GB	OOM_LIMIT
+BenchmarkRelease_Matrix/FewLargeFiles/4M/3_Stream_FullRAM_10GB-16           	       2	13573948350 ns/op	  33.28 MB/s	       134.1 cpu-pct	         0 disk-MB	    294682 rows/s	      3885 rss-MB
+PASS
+ok  	github.com/ysamu-dev/2g2g/v2/benchmarks	444.072s

@@ -20,8 +20,6 @@ coverage.txt
 /examples/plugins/*.wasm
 /lint/
 /benchmarks/releases/*.*
-/benchmarks/reports/
-/benchmarks/results/
 /benchmarks/stress_test/
 /scripts/gen_stress/
 
