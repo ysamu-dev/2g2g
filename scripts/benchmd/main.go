@@ -23,6 +23,8 @@ type metricValue struct {
 	MBPerSec float64 `json:"mb_per_sec"`
 	RowsSec  float64 `json:"rows_sec"`
 	RSSMB    float64 `json:"rss_mb"`
+	DiskMB   float64 `json:"disk_mb"`
+	CPUPct   float64 `json:"cpu_pct"`
 	Status   string  `json:"status,omitempty"`
 }
 
@@ -71,6 +73,10 @@ func parseBenchLine(line string) (string, metricValue, bool) {
 			val.RowsSec = num
 		case "rss-MB":
 			val.RSSMB = num
+		case "disk-MB":
+			val.DiskMB = num
+		case "cpu-pct":
+			val.CPUPct = num
 		}
 	}
 	return name, val, val.NsOp > 0
@@ -117,6 +123,8 @@ func parseFile(path string) (string, map[string]metricValue, []string, error) {
 		cur.MBPerSec += parsed.MBPerSec
 		cur.RowsSec += parsed.RowsSec
 		cur.RSSMB += parsed.RSSMB
+		cur.DiskMB += parsed.DiskMB
+		cur.CPUPct += parsed.CPUPct
 		sums[name] = cur
 		counts[name]++
 	}
@@ -131,6 +139,8 @@ func parseFile(path string) (string, map[string]metricValue, []string, error) {
 			cur.MBPerSec /= c
 			cur.RowsSec /= c
 			cur.RSSMB /= c
+			cur.DiskMB /= c
+			cur.CPUPct /= c
 		}
 		sums[name] = cur
 	}
@@ -173,6 +183,30 @@ func formatRate(r float64) string {
 		return fmt.Sprintf("%.0f /s", r)
 	default:
 		return "—"
+	}
+}
+
+func formatDiskMB(mb float64) string {
+	if mb <= 0.01 {
+		return "0 Mo"
+	}
+	if mb >= 1024 {
+		return fmt.Sprintf("%.2f Go", mb/1024)
+	}
+	return fmt.Sprintf("%.1f Mo", mb)
+}
+
+func formatCPUProfile(pct float64) string {
+	if pct <= 0 {
+		return "—"
+	}
+	switch {
+	case pct < 75.0:
+		return "💾 Limité Disque (I/O)"
+	case pct <= 130.0:
+		return "⚡ Mono-cœur optimal"
+	default:
+		return "🔥 Multi-cœur / GC actif"
 	}
 }
 
@@ -263,16 +297,13 @@ func printMarkdown(w io.Writer, versions []string, entries []benchEntry) {
 	if n == 1 {
 		v := versions[0]
 		_, _ = fmt.Fprintf(w, "## 📊 Résultats des benchmarks (`%s`)\n\n", v)
-		_, _ = fmt.Fprintln(w, "| Benchmark | Temps | Débit (rows/s) | Débit (MB/s) | RAM (RSS / Alloc) |")
-		_, _ = fmt.Fprintln(w, "| :--- | :---: | :---: | :---: | :---: |")
+		_, _ = fmt.Fprintln(w, "| Benchmark | Temps | Débit | RAM | Disque Temp. | Profil CPU |")
+		_, _ = fmt.Fprintln(w, "| :--- | :---: | :---: | :---: | :---: | :---: |")
 		for _, e := range entries {
 			val, ok := e.Values[v]
-			mbStr := "—"
-			if val.MBPerSec > 0 {
-				mbStr = fmt.Sprintf("%.1f MB/s", val.MBPerSec)
-			}
-			_, _ = fmt.Fprintf(w, "| **`%s`** | %s | %s | %s | %s |\n",
-				e.Name, formatCellDuration(val, ok), formatRate(val.RowsSec), mbStr, formatBytes(effectiveRAMBytes(val)))
+			_, _ = fmt.Fprintf(w, "| **`%s`** | %s | %s | %s | %s | %s |\n",
+				e.Name, formatCellDuration(val, ok), formatRate(val.RowsSec),
+				formatBytes(effectiveRAMBytes(val)), formatDiskMB(val.DiskMB), formatCPUProfile(val.CPUPct))
 		}
 		return
 	}
@@ -280,9 +311,9 @@ func printMarkdown(w io.Writer, versions []string, entries []benchEntry) {
 	if n == 2 {
 		oldV, newV := versions[0], versions[1]
 		_, _ = fmt.Fprintf(w, "## ⚡ Gains de performance (`%s` → `%s`)\n\n", oldV, newV)
-		_, _ = fmt.Fprintf(w, "| Benchmark | Temps (`%s`) | Temps (`%s`) | Gain Temps | Débit (`%s` → `%s`) | Gain Débit | RAM (`%s` → `%s`) | Gain RAM |\n",
-			oldV, newV, oldV, newV, oldV, newV)
-		_, _ = fmt.Fprintln(w, "| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |")
+		_, _ = fmt.Fprintf(w, "| Benchmark | Temps (`%s`) | Temps (`%s`) | Gain Temps | Débit (`%s` → `%s`) | Gain Débit | RAM (`%s` → `%s`) | Gain RAM | Disque (`%s`) | Profil CPU (`%s`) |\n",
+			oldV, newV, oldV, newV, oldV, newV, newV, newV)
+		_, _ = fmt.Fprintln(w, "| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |")
 
 		for _, e := range entries {
 			cur, hasNew := e.Values[newV]
@@ -291,20 +322,23 @@ func printMarkdown(w io.Writer, versions []string, entries []benchEntry) {
 				continue
 			}
 			if hasOld && prev.Status == "OOM_LIMIT" && cur.NsOp > 0 {
-				_, _ = fmt.Fprintf(w, "| **`%s`** | 💥 Limite RAM | %s | 🚀 **Débloqué en v2** | — → %s | 🚀 **Débloqué en v2** | 💥 → %s | 🚀 **Débloqué en v2** |\n",
-					e.Name, formatDuration(cur.NsOp), formatRate(cur.RowsSec), formatBytes(effectiveRAMBytes(cur)))
+				_, _ = fmt.Fprintf(w, "| **`%s`** | 💥 Limite RAM | %s | 🚀 **Débloqué en v2** | — → %s | 🚀 **Débloqué en v2** | 💥 → %s | 🚀 **Débloqué en v2** | %s | %s |\n",
+					e.Name, formatDuration(cur.NsOp), formatRate(cur.RowsSec), formatBytes(effectiveRAMBytes(cur)),
+					formatDiskMB(cur.DiskMB), formatCPUProfile(cur.CPUPct))
 				continue
 			}
 			if hasOld && prev.NsOp > 0 {
-				_, _ = fmt.Fprintf(w, "| **`%s`** | %s | %s | %s | %s → %s | %s | %s → %s | %s |\n",
+				_, _ = fmt.Fprintf(w, "| **`%s`** | %s | %s | %s | %s → %s | %s | %s → %s | %s | %s | %s |\n",
 					e.Name,
 					formatDuration(prev.NsOp), formatDuration(cur.NsOp), formatDelta(prev.NsOp, cur.NsOp, false),
 					formatRate(prev.RowsSec), formatRate(cur.RowsSec), formatDelta(prev.RowsSec, cur.RowsSec, true),
 					formatBytes(effectiveRAMBytes(prev)), formatBytes(effectiveRAMBytes(cur)), formatDelta(effectiveRAMBytes(prev), effectiveRAMBytes(cur), false),
+					formatDiskMB(cur.DiskMB), formatCPUProfile(cur.CPUPct),
 				)
 			} else {
-				_, _ = fmt.Fprintf(w, "| **`%s`** | — | %s | *Nouveau* | — → %s | *Nouveau* | — → %s | *Nouveau* |\n",
-					e.Name, formatDuration(cur.NsOp), formatRate(cur.RowsSec), formatBytes(effectiveRAMBytes(cur)))
+				_, _ = fmt.Fprintf(w, "| **`%s`** | — | %s | *Nouveau* | — → %s | *Nouveau* | — → %s | *Nouveau* | %s | %s |\n",
+					e.Name, formatDuration(cur.NsOp), formatRate(cur.RowsSec), formatBytes(effectiveRAMBytes(cur)),
+					formatDiskMB(cur.DiskMB), formatCPUProfile(cur.CPUPct))
 			}
 		}
 		return
@@ -323,8 +357,10 @@ func printMarkdown(w io.Writer, versions []string, entries []benchEntry) {
 		fmt.Sprintf("Gain Temps (→`%s`)", lastV),
 		fmt.Sprintf("Gain Débit (→`%s`)", lastV),
 		fmt.Sprintf("Gain RAM (→`%s`)", lastV),
+		fmt.Sprintf("Disque (`%s`)", lastV),
+		fmt.Sprintf("Profil CPU (`%s`)", lastV),
 	)
-	aligns = append(aligns, ":---:", ":---:", ":---:")
+	aligns = append(aligns, ":---:", ":---:", ":---:", ":---:", ":---:")
 
 	_, _ = fmt.Fprintln(w, "| "+strings.Join(headers, " | ")+" |")
 	_, _ = fmt.Fprintln(w, "| "+strings.Join(aligns, " | ")+" |")
@@ -348,8 +384,9 @@ func printMarkdown(w io.Writer, versions []string, entries []benchEntry) {
 					formatDelta(effectiveRAMBytes(vFirst), effectiveRAMBytes(vLast), false),
 				)
 			}
+			row = append(row, formatDiskMB(vLast.DiskMB), formatCPUProfile(vLast.CPUPct))
 		} else {
-			row = append(row, "*N/A*", "*N/A*", "*N/A*")
+			row = append(row, "*N/A*", "*N/A*", "*N/A*", "—", "—")
 		}
 		_, _ = fmt.Fprintln(w, "| "+strings.Join(row, " | ")+" |")
 	}
@@ -357,7 +394,6 @@ func printMarkdown(w io.Writer, versions []string, entries []benchEntry) {
 
 func isHeavyBenchmark(name string) bool {
 	return strings.Contains(name, "Massive") ||
-		//strings.Contains(name, "/100k/") ||
 		strings.Contains(name, "/1M/") ||
 		strings.Contains(name, "/4M/")
 }
@@ -452,6 +488,7 @@ const htmlReportTemplate = `<!DOCTYPE html>
       --accent: #38bdf8;
       --green: #10b981;
       --red: #f43f5e;
+      --amber: #f59e0b;
     }
     * { box-sizing: border-box; }
     body {
@@ -462,7 +499,7 @@ const htmlReportTemplate = `<!DOCTYPE html>
       padding: 2rem 1.5rem;
       line-height: 1.5;
     }
-    .container { max-width: 1380px; margin: 0 auto; }
+    .container { max-width: 1440px; margin: 0 auto; }
     header {
       display: flex;
       flex-wrap: wrap;
@@ -561,8 +598,8 @@ const htmlReportTemplate = `<!DOCTYPE html>
     canvas { max-height: 360px; }
 
     .table-wrapper { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.875rem; }
-    th, td { padding: 0.75rem 0.9rem; text-align: right; border-bottom: 1px solid var(--border); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th, td { padding: 0.7rem 0.8rem; text-align: right; border-bottom: 1px solid var(--border); white-space: nowrap; }
     th:first-child, td:first-child { text-align: left; }
     th { background: rgba(15, 23, 42, 0.6); color: var(--muted); font-weight: 600; position: sticky; top: 0; }
     tr:hover td { background: var(--surface-hover); }
@@ -571,11 +608,12 @@ const htmlReportTemplate = `<!DOCTYPE html>
       display: inline-block;
       padding: 0.15rem 0.5rem;
       border-radius: 999px;
-      font-size: 0.78rem;
+      font-size: 0.76rem;
       font-weight: 600;
     }
     .badge-good { background: rgba(16, 185, 129, 0.15); color: var(--green); }
     .badge-bad { background: rgba(244, 63, 94, 0.15); color: var(--red); }
+    .badge-warn { background: rgba(245, 158, 11, 0.15); color: var(--amber); }
     .badge-neutral { background: rgba(148, 163, 184, 0.15); color: var(--muted); }
   </style>
 </head>
@@ -625,8 +663,12 @@ const htmlReportTemplate = `<!DOCTYPE html>
         <canvas id="timeChart"></canvas>
       </div>
       <div class="card">
-        <div class="card-header"><h2>🧠 Pic mémoire OS / Allouée (plus bas = meilleur)</h2></div>
+        <div class="card-header"><h2>🧠 Pic mémoire RAM OS / Allouée (plus bas = meilleur)</h2></div>
         <canvas id="memChart"></canvas>
+      </div>
+      <div class="card">
+        <div class="card-header"><h2>💾 Pic espace disque temporaire — spillover MessagePack (Mo)</h2></div>
+        <canvas id="diskChart"></canvas>
       </div>
     </div>
 
@@ -719,6 +761,19 @@ const htmlReportTemplate = `<!DOCTYPE html>
       if (r >= 1e6) return (r / 1e6).toFixed(2) + ' M/s';
       if (r >= 1e3) return (r / 1e3).toFixed(1) + ' k/s';
       return Math.round(r) + ' /s';
+    }
+
+    function fmtDiskMB(mb) {
+      if (mb == null || mb <= 0.01) return '0 Mo';
+      if (mb >= 1024) return (mb / 1024).toFixed(2) + ' Go';
+      return mb.toFixed(1) + ' Mo';
+    }
+
+    function fmtCPUProfileBadge(pct) {
+      if (!pct || pct <= 0) return '<span class="badge badge-neutral">—</span>';
+      if (pct < 75) return '<span class="badge badge-warn">💾 Limité Disque (I/O)</span>';
+      if (pct <= 130) return '<span class="badge badge-good">⚡ Mono-cœur optimal</span>';
+      return '<span class="badge badge-neutral">🔥 Multi-cœur / GC actif</span>';
     }
 
     function getRamBytes(v) {
@@ -846,7 +901,7 @@ const htmlReportTemplate = `<!DOCTYPE html>
       if (isCompare) {
         thead += '<th>Δ Débit (' + baseVer + '→' + targetVer + ')</th><th>Δ Temps</th><th>Δ RAM</th>';
       }
-      thead += '</tr></thead>';
+      thead += '<th>Disque (' + targetVer + ')</th><th>Profil CPU (' + targetVer + ')</th></tr></thead>';
 
       let tbody = '<tbody>';
       items.forEach(m => {
@@ -861,8 +916,9 @@ const htmlReportTemplate = `<!DOCTYPE html>
                      '<td>' + (val ? fmtBytes(getRamBytes(val)) : '—') + '</td>';
           }
         });
+        const t = m.values[targetVer];
         if (isCompare) {
-          const b = m.values[baseVer], t = m.values[targetVer];
+          const b = m.values[baseVer];
           if (b?.status === 'OOM_LIMIT' && t?.ns_op > 0) {
             tbody += '<td><span class="badge badge-good">🚀 Débloqué en v2</span></td>' +
                      '<td><span class="badge badge-good">🚀 Débloqué en v2</span></td>' +
@@ -873,7 +929,8 @@ const htmlReportTemplate = `<!DOCTYPE html>
                      '<td>' + deltaBadge(getRamBytes(b), getRamBytes(t), false) + '</td>';
           }
         }
-        tbody += '</tr>';
+        tbody += '<td>' + (t ? fmtDiskMB(t.disk_mb) : '—') + '</td>' +
+                 '<td>' + fmtCPUProfileBadge(t?.cpu_pct) + '</td></tr>';
       });
       tbody += '</tbody>';
 
@@ -886,6 +943,7 @@ const htmlReportTemplate = `<!DOCTYPE html>
       renderBarChart('throughputChart', items, v => v.rows_sec || null, fmtRate);
       renderBarChart('timeChart', items, v => v.ns_op || null, fmtDuration);
       renderBarChart('memChart', items, v => getRamBytes(v) || null, fmtBytes);
+      renderBarChart('diskChart', items, v => v.disk_mb || 0, fmtDiskMB);
       renderTable(items);
     }
 

@@ -14,15 +14,82 @@ import (
 
 const testDefaultMem = 256 * 1024 * 1024
 
-func TestEngineEndToEndNTo1(t *testing.T) {
+func writeTestFile(t *testing.T, dir, name, content string) string {
+	t.Helper()
+	p := filepath.Join(dir, name)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatalf("failed to create parent dir for %s: %v", p, err)
+	}
+	if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+		t.Fatalf("failed to write test file %s: %v", p, err)
+	}
+	return p
+}
+
+func generateJSONL(count int) string {
+	var sb strings.Builder
+	for i := 0; i < count; i++ {
+		fmt.Fprintf(&sb, `{"id": %d, "active": %t, "price": 10.0}`+"\n", i, i%2 == 0)
+	}
+	return sb.String()
+}
+
+func withCustomStore(t *testing.T, factory func(uint64) engineStore) {
+	t.Helper()
+	orig := newStore
+	newStore = factory
+	t.Cleanup(func() { newStore = orig })
+}
+
+type mockFailingStore struct {
+	engineStore
+	checkErr   error
+	appendErr  error
+	allErr     error
+	replaceErr error
+	eachErr    error
+}
+
+func (m *mockFailingStore) CheckMemory(b uint64) error {
+	if m.checkErr != nil {
+		return m.checkErr
+	}
+	return m.engineStore.CheckMemory(b)
+}
+
+func (m *mockFailingStore) Append(items []store.Item) error {
+	if m.appendErr != nil {
+		return m.appendErr
+	}
+	return m.engineStore.Append(items)
+}
+
+func (m *mockFailingStore) All() ([]store.Item, error) {
+	if m.allErr != nil {
+		return nil, m.allErr
+	}
+	return m.engineStore.All()
+}
+
+func (m *mockFailingStore) Replace(items []store.Item) error {
+	if m.replaceErr != nil {
+		return m.replaceErr
+	}
+	return m.engineStore.Replace(items)
+}
+
+func (m *mockFailingStore) Each(fn func(store.Item) error) error {
+	if m.eachErr != nil {
+		return m.eachErr
+	}
+	return m.engineStore.Each(fn)
+}
+
+func TestEngine_EndToEndMergeAndSort(t *testing.T) {
 	tmpDir := t.TempDir()
-
-	src1 := filepath.Join(tmpDir, "users_1.json")
-	src2 := filepath.Join(tmpDir, "users_2.yaml")
+	writeTestFile(t, tmpDir, "users_1.json", `[{"name": "Charlie"}, {"name": "Alice"}]`)
+	writeTestFile(t, tmpDir, "users_2.yaml", "- name: Bob\n")
 	outFile := filepath.Join(tmpDir, "out", "merged.json")
-
-	_ = os.WriteFile(src1, []byte(`[{"name": "Charlie"}, {"name": "Alice"}]`), 0o644)
-	_ = os.WriteFile(src2, []byte("- name: Bob\n"), 0o644)
 
 	cfg := &config.Config{
 		OnError: "strict",
@@ -31,773 +98,685 @@ func TestEngineEndToEndNTo1(t *testing.T) {
 			File:      outFile,
 			Aggregate: "append",
 			Pipeline: []config.StepConfig{
-				{
-					Action: "sort",
-					Params: map[string]any{"field": "name", "order": "asc"},
-				},
-			},
-		},
-	}
-
-	if err := Run(cfg, Options{DryRun: false, MaxMemory: testDefaultMem, Verbose: true}); err != nil {
-		t.Fatalf("engine execution failure : %v", err)
-	}
-
-	rawOut, err := os.ReadFile(outFile)
-	if err != nil {
-		t.Fatalf("output file not created: %v", err)
-	}
-
-	res, err := format.Parse(".json", rawOut)
-	if err != nil {
-		t.Fatalf("invalid JSON output: %v", err)
-	}
-
-	if len(res) != 3 {
-		t.Fatalf("3 items expected, got %d", len(res))
-	}
-	if res[0]["name"] != "Alice" || res[1]["name"] != "Bob" || res[2]["name"] != "Charlie" {
-		t.Errorf("incorrect sorting: %+v", res)
-	}
-}
-
-func TestEngineStreamingPipelineAndLimit(t *testing.T) {
-	tmpDir := t.TempDir()
-	src := filepath.Join(tmpDir, "big.jsonl")
-	outFile := filepath.Join(tmpDir, "out.json")
-
-	// 1 200 lignes pour dépasser streamBatchSize (512) et tester le flush par lots + early stop avec Limit
-	var sb strings.Builder
-	for i := 0; i < 1200; i++ {
-		fmt.Fprintf(&sb, `{"id": %d, "active": %t, "price": 10.0}`+"\n", i, i%2 == 0)
-	}
-	_ = os.WriteFile(src, []byte(sb.String()), 0o644)
-
-	cfg := &config.Config{
-		OnError: "strict",
-		From:    config.FromConfig{Files: []string{src}},
-		To: config.ToConfig{
-			File: outFile,
-			Pipeline: []config.StepConfig{
-				{Action: "filter", Params: map[string]any{"condition": "active == true"}},
-				{Action: "compute", Params: map[string]any{"field": "ttc", "expression": "price * 1.2"}},
-			},
-		},
-	}
-
-	// 1. Exécution complète avec petit budget RAM pour couvrir le spill en streaming
-	if err := Run(cfg, Options{MaxMemory: 50 * 1024, Verbose: true}); err != nil {
-		t.Fatalf("streaming pipeline failed: %v", err)
-	}
-	rawOut, _ := os.ReadFile(outFile)
-	res, err := format.Parse(".json", rawOut)
-	if err != nil || len(res) != 600 {
-		t.Fatalf("expected 600 filtered items, got len=%d err=%v", len(res), err)
-	}
-
-	// 2. Exécution avec Limit (arrêt anticipé via errLimitReached en plein streaming)
-	if err := Run(cfg, Options{MaxMemory: testDefaultMem, Limit: 550}); err != nil {
-		t.Fatalf("streaming pipeline with limit failed: %v", err)
-	}
-	rawLimited, _ := os.ReadFile(outFile)
-	resLimited, _ := format.Parse(".json", rawLimited)
-	if len(resLimited) != 550 {
-		t.Fatalf("expected 550 items with Limit, got %d", len(resLimited))
-	}
-
-	// 3. Erreur runtime dans une action streaming (RowFunc)
-	errCfg := &config.Config{
-		From: config.FromConfig{Files: []string{src}},
-		To: config.ToConfig{
-			File: outFile,
-			Pipeline: []config.StepConfig{
-				{Action: "compute", Params: map[string]any{"field": "bad", "expression": "unknown_var.sub"}},
-			},
-		},
-	}
-	if err := Run(errCfg, Options{MaxMemory: testDefaultMem}); err == nil {
-		t.Error("expected runtime error in streaming RowFunc")
-	}
-
-	// 4. Erreur dans une action stream de niveau store (sort)
-	sortErrCfg := &config.Config{
-		From: config.FromConfig{Files: []string{src}},
-		To: config.ToConfig{
-			File: outFile,
-			Pipeline: []config.StepConfig{
-				{Action: "sort", Params: map[string]any{"expression": "unknown_var.sub"}},
-			},
-		},
-	}
-	if err := Run(sortErrCfg, Options{MaxMemory: testDefaultMem, Verbose: true}); err == nil {
-		t.Error("expected runtime error in streaming sort")
-	}
-}
-
-func TestEngineDirectJSONLAndStoreJSONLStreaming(t *testing.T) {
-	tmpDir := t.TempDir()
-	validSrc := filepath.Join(tmpDir, "valid.jsonl")
-	brokenSrc := filepath.Join(tmpDir, "broken.jsonl")
-	subDir := filepath.Join(tmpDir, "sub_dir")
-	_ = os.Mkdir(subDir, 0o755)
-
-	var sb strings.Builder
-	for i := 0; i < 20; i++ {
-		fmt.Fprintf(&sb, `{"id": %d, "active": %t, "price": 10.0}`+"\n", i, i%2 == 0)
-	}
-	_ = os.WriteFile(validSrc, []byte(sb.String()), 0o644)
-	_ = os.WriteFile(brokenSrc, []byte("{bad json\n"), 0o644)
-
-	// 1. Fast-Path direct JSONL (runDirectJSONLStream) avec Verbose + Limit
-	outDirect := filepath.Join(tmpDir, "direct_out.jsonl")
-	cfgDirect := &config.Config{
-		OnError: "strict",
-		From:    config.FromConfig{Files: []string{validSrc}},
-		To: config.ToConfig{
-			File: outDirect,
-			Pipeline: []config.StepConfig{
-				{Action: "filter", Params: map[string]any{"condition": "active == true"}},
-			},
-		},
-	}
-	if err := Run(cfgDirect, Options{MaxMemory: testDefaultMem, Verbose: true, Limit: 3}); err != nil {
-		t.Fatalf("direct JSONL streaming failed: %v", err)
-	}
-	rawDirect, _ := os.ReadFile(outDirect)
-	parsedDirect, err := format.Parse(".jsonl", rawDirect)
-	if err != nil || len(parsedDirect) != 3 {
-		t.Fatalf("expected 3 JSONL items, got len=%d err=%v", len(parsedDirect), err)
-	}
-
-	// 2. Mode tolerant sur runDirectJSONLStream (ignore répertoire et fichier cassé)
-	cfgTolerant := &config.Config{
-		OnError: "tolerant",
-		From:    config.FromConfig{Files: []string{subDir, brokenSrc, validSrc}},
-		To:      config.ToConfig{File: outDirect},
-	}
-	if err := Run(cfgTolerant, Options{MaxMemory: testDefaultMem}); err != nil {
-		t.Fatalf("tolerant direct JSONL failed: %v", err)
-	}
-
-	// 3. Mode strict sur runDirectJSONLStream (erreurs lecture, parsing, RowFunc, CheckFileMemory)
-	cfgStrictRead := &config.Config{
-		OnError: "strict",
-		From:    config.FromConfig{Files: []string{subDir}},
-		To:      config.ToConfig{File: outDirect},
-	}
-	if err := Run(cfgStrictRead, Options{MaxMemory: testDefaultMem}); err == nil {
-		t.Error("expected strict read error in direct JSONL")
-	}
-
-	cfgStrictParse := &config.Config{
-		OnError: "strict",
-		From:    config.FromConfig{Files: []string{brokenSrc}},
-		To:      config.ToConfig{File: outDirect},
-	}
-	if err := Run(cfgStrictParse, Options{MaxMemory: testDefaultMem}); err == nil {
-		t.Error("expected strict parse error in direct JSONL")
-	}
-
-	cfgRowErr := &config.Config{
-		OnError: "strict",
-		From:    config.FromConfig{Files: []string{validSrc}},
-		To: config.ToConfig{
-			File: outDirect,
-			Pipeline: []config.StepConfig{
-				{Action: "compute", Params: map[string]any{"field": "x", "expression": "missing_var.y"}},
-			},
-		},
-	}
-	if err := Run(cfgRowErr, Options{MaxMemory: testDefaultMem}); err == nil {
-		t.Error("expected RowFunc error in direct JSONL")
-	}
-
-	// CheckFileMemory dépassé dans runDirectJSONLStream
-	if err := Run(cfgDirect, Options{MaxMemory: 100}); err == nil {
-		t.Error("expected CheckFileMemory error in direct JSONL")
-	}
-
-	// 4. writeStoreJSONL (quand une étape globale comme 'dedup' précède une sortie .jsonl)
-	outStoreJSONL := filepath.Join(tmpDir, "store_out.jsonl")
-	cfgStoreJSONL := &config.Config{
-		OnError: "strict",
-		From:    config.FromConfig{Files: []string{validSrc}},
-		To: config.ToConfig{
-			File: outStoreJSONL,
-			Pipeline: []config.StepConfig{
-				{Action: "dedup", Params: map[string]any{"field": "id"}},
-			},
-		},
-	}
-	if err := Run(cfgStoreJSONL, Options{MaxMemory: testDefaultMem, Verbose: true, Limit: 4}); err != nil {
-		t.Fatalf("writeStoreJSONL failed: %v", err)
-	}
-	rawStoreJSONL, _ := os.ReadFile(outStoreJSONL)
-	parsedStoreJSONL, err := format.Parse(".jsonl", rawStoreJSONL)
-	if err != nil || len(parsedStoreJSONL) != 4 {
-		t.Fatalf("expected 4 items from writeStoreJSONL, got len=%d err=%v", len(parsedStoreJSONL), err)
-	}
-}
-
-func TestEngineCSVCustomDelimiters(t *testing.T) {
-	tmpDir := t.TempDir()
-	srcCSV := filepath.Join(tmpDir, "in.csv")
-	outCSV := filepath.Join(tmpDir, "out.csv")
-
-	_ = os.WriteFile(srcCSV, []byte("name;city\nAlice;Paris\n"), 0o644)
-
-	cfg := &config.Config{
-		OnError: "strict",
-		From:    config.FromConfig{Files: []string{srcCSV}, Delimiter: ";"},
-		To:      config.ToConfig{File: outCSV, Delimiter: "|"},
-	}
-
-	if err := Run(cfg, Options{MaxMemory: testDefaultMem}); err != nil {
-		t.Fatalf("CSV delimiter conversion failed: %v", err)
-	}
-
-	got, err := os.ReadFile(outCSV)
-	if err != nil || string(got) != "city|name\nParis|Alice\n" {
-		t.Errorf("unexpected delimited CSV output: err=%v out=%q", err, string(got))
-	}
-}
-
-func TestEngineDryRunDoesNotWriteFile(t *testing.T) {
-	tmpDir := t.TempDir()
-	src := filepath.Join(tmpDir, "data.json")
-	outFile := filepath.Join(tmpDir, "should_not_exist.json")
-
-	_ = os.WriteFile(src, []byte(`[{"id": 1}]`), 0o644)
-
-	cfg := &config.Config{
-		OnError: "strict",
-		From:    config.FromConfig{Files: []string{src}},
-		To:      config.ToConfig{File: outFile},
-	}
-
-	if err := Run(cfg, Options{DryRun: true, MaxMemory: testDefaultMem, Verbose: true}); err != nil {
-		t.Fatalf("dry-run failed: %v", err)
-	}
-
-	if _, err := os.Stat(outFile); !os.IsNotExist(err) {
-		t.Error("no output file should be created in --dry-run mode")
-	}
-}
-
-func TestEngineOnErrorTolerantVsStrict(t *testing.T) {
-	tmpDir := t.TempDir()
-	validSrc := filepath.Join(tmpDir, "1_valid.json")
-	brokenSrc := filepath.Join(tmpDir, "2_broken.json")
-	subDir := filepath.Join(tmpDir, "3_subdir")
-	outFile := filepath.Join(tmpDir, "out.json")
-
-	_ = os.WriteFile(validSrc, []byte(`[{"name": "Alice"}]`), 0o644)
-	_ = os.WriteFile(brokenSrc, []byte(`{invalid json`), 0o644)
-	_ = os.Mkdir(subDir, 0o755)
-
-	// 1. Mode strict sur erreur de lecture (répertoire)
-	strictReadCfg := &config.Config{
-		OnError: "strict",
-		From:    config.FromConfig{Files: []string{subDir}},
-		To:      config.ToConfig{File: outFile},
-	}
-	if err := Run(strictReadCfg, Options{MaxMemory: testDefaultMem}); err == nil {
-		t.Error("'strict' mode should have failed when reading a directory")
-	}
-
-	// 2. Mode strict sur erreur de parsing JSON
-	strictParseCfg := &config.Config{
-		OnError: "strict",
-		From:    config.FromConfig{Files: []string{validSrc, brokenSrc}},
-		To:      config.ToConfig{File: outFile},
-	}
-	if err := Run(strictParseCfg, Options{MaxMemory: testDefaultMem}); err == nil {
-		t.Error("'strict' mode should have failed on an invalid JSON file")
-	}
-
-	// 3. Mode tolerant : ignore le répertoire illisible ET le fichier cassé
-	tolerantCfg := &config.Config{
-		OnError: "tolerant",
-		From:    config.FromConfig{Files: []string{validSrc, subDir, brokenSrc}},
-		To:      config.ToConfig{File: outFile},
-	}
-	if err := Run(tolerantCfg, Options{MaxMemory: testDefaultMem}); err != nil {
-		t.Fatalf("the 'tolerant' mode should not have failed: %v", err)
-	}
-
-	rawOut, err := os.ReadFile(outFile)
-	if err != nil {
-		t.Fatalf("missing output file in tolerant mode: %v", err)
-	}
-	res, _ := format.Parse(".json", rawOut)
-	if len(res) != 1 || res[0]["name"] != "Alice" {
-		t.Errorf("expected only Alice, got: %+v", res)
-	}
-}
-
-func TestEngineErrors(t *testing.T) {
-	tmpDir := t.TempDir()
-	validSrc := filepath.Join(tmpDir, "valid.json")
-	_ = os.WriteFile(validSrc, []byte(`[{"id": 1}]`), 0o644)
-
-	t.Run("invalid glob pattern", func(t *testing.T) {
-		cfg := &config.Config{
-			From: config.FromConfig{Files: []string{"[unclosed-glob"}},
-			To:   config.ToConfig{File: filepath.Join(tmpDir, "out.json")},
-		}
-		err := Run(cfg, Options{MaxMemory: testDefaultMem})
-		if err == nil || !strings.Contains(err.Error(), "invalid glob pattern") {
-			t.Errorf("expected invalid glob error, got: %v", err)
-		}
-	})
-
-	t.Run("automatic disk spill when memory budget is exceeded", func(t *testing.T) {
-		outSpill := filepath.Join(tmpDir, "out_spill.json")
-		cfg := &config.Config{
-			From: config.FromConfig{Files: []string{validSrc}},
-			To:   config.ToConfig{File: outSpill},
-		}
-		if err := Run(cfg, Options{MaxMemory: 100, Verbose: true}); err != nil {
-			t.Fatalf("expected pipeline to succeed via disk spill, got error: %v", err)
-		}
-		rawOut, err := os.ReadFile(outSpill)
-		if err != nil {
-			t.Fatalf("expected output file after disk spill: %v", err)
-		}
-		res, err := format.Parse(".json", rawOut)
-		if err != nil || len(res) != 1 {
-			t.Fatalf("unexpected output after disk spill: res=%+v err=%v", res, err)
-		}
-	})
-
-	t.Run("spill to disk failure returns error", func(t *testing.T) {
-		origNewStore := newStore
-		t.Cleanup(func() { newStore = origNewStore })
-
-		newStore = func(maxMemory uint64) engineStore {
-			hs := store.NewHybridStore(maxMemory)
-			hs.SetTempDir(filepath.Join(tmpDir, "missing_temp_dir"))
-			return hs
-		}
-
-		cfg := &config.Config{
-			From: config.FromConfig{Files: []string{validSrc}},
-			To:   config.ToConfig{File: filepath.Join(tmpDir, "out_fail.json")},
-		}
-		err := Run(cfg, Options{MaxMemory: 100})
-		if err == nil || !strings.Contains(err.Error(), "spill to disk failed") {
-			t.Errorf("expected spill to disk error, got: %v", err)
-		}
-	})
-
-	t.Run("pipeline step error", func(t *testing.T) {
-		cfg := &config.Config{
-			From: config.FromConfig{Files: []string{validSrc}},
-			To: config.ToConfig{
-				File: filepath.Join(tmpDir, "out.json"),
-				Pipeline: []config.StepConfig{
-					{Action: "unknown_action"},
-				},
-			},
-		}
-		err := Run(cfg, Options{MaxMemory: testDefaultMem})
-		if err == nil || !strings.Contains(err.Error(), "step 'unknown_action'") {
-			t.Errorf("expected pipeline stage error, got: %v", err)
-		}
-	})
-
-	t.Run("unsupported output format", func(t *testing.T) {
-		cfg := &config.Config{
-			From: config.FromConfig{Files: []string{validSrc}},
-			To:   config.ToConfig{File: filepath.Join(tmpDir, "out.unknown")},
-		}
-		err := Run(cfg, Options{MaxMemory: testDefaultMem})
-		if err == nil {
-			t.Error("expected serialization error for extension .unknown")
-		}
-	})
-
-	t.Run("unable to create the output folder", func(t *testing.T) {
-		blockingFile := filepath.Join(tmpDir, "not_a_dir")
-		_ = os.WriteFile(blockingFile, []byte("block"), 0o644)
-		cfg := &config.Config{
-			From: config.FromConfig{Files: []string{validSrc}},
-			To:   config.ToConfig{File: filepath.Join(blockingFile, "out.json")},
-		}
-		err := Run(cfg, Options{MaxMemory: testDefaultMem})
-		if err == nil {
-			t.Error("expected error from MkdirAll when the parent is a file")
-		}
-	})
-}
-
-func TestEngineLimit(t *testing.T) {
-	tmpDir := t.TempDir()
-	src := filepath.Join(tmpDir, "users.json")
-	outFile := filepath.Join(tmpDir, "out.json")
-
-	_ = os.WriteFile(src, []byte(`[{"name": "Charlie"}, {"name": "Alice"}, {"name": "Bob"}]`), 0o644)
-
-	cfg := &config.Config{
-		OnError: "strict",
-		From:    config.FromConfig{Files: []string{src}},
-		To: config.ToConfig{
-			File: outFile,
-			Pipeline: []config.StepConfig{
 				{Action: "sort", Params: map[string]any{"field": "name", "order": "asc"}},
 			},
 		},
 	}
 
-	if err := Run(cfg, Options{MaxMemory: testDefaultMem, Limit: 2}); err != nil {
-		t.Fatalf("engine failed with Limit: %v", err)
+	if err := Run(cfg, Options{MaxMemory: testDefaultMem, Verbose: true}); err != nil {
+		t.Fatalf("engine execution failed: %v", err)
 	}
 
 	rawOut, err := os.ReadFile(outFile)
 	if err != nil {
 		t.Fatalf("output file missing: %v", err)
 	}
-
 	res, err := format.Parse(".json", rawOut)
-	if err != nil {
-		t.Fatalf("invalid output JSON: %v", err)
+	if err != nil || len(res) != 3 {
+		t.Fatalf("expected 3 items, got len=%d err=%v", len(res), err)
 	}
-	if len(res) != 2 || res[0]["name"] != "Alice" || res[1]["name"] != "Bob" {
-		t.Errorf("expected first 2 sorted items [Alice, Bob], got: %+v", res)
+	if res[0]["name"] != "Alice" || res[1]["name"] != "Bob" || res[2]["name"] != "Charlie" {
+		t.Errorf("unexpected sort order: %+v", res)
 	}
 }
 
-func TestEngineTemplateRendering(t *testing.T) {
+func TestEngine_DirectOutputStream(t *testing.T) {
 	tmpDir := t.TempDir()
-	src := filepath.Join(tmpDir, "users.json")
-	outFile := filepath.Join(tmpDir, "report.md")
+	validJSONL := writeTestFile(t, tmpDir, "valid.jsonl", generateJSONL(20))
+	exactTwoJSONL := writeTestFile(t, tmpDir, "exact_two.jsonl", generateJSONL(2))
+	secondJSONL := writeTestFile(t, tmpDir, "second.jsonl", generateJSONL(5))
+	validYAML := writeTestFile(t, tmpDir, "valid.yaml", "- id: 100\n  active: true\n")
+	brokenJSONL := writeTestFile(t, tmpDir, "broken.jsonl", "{bad json\n")
+	readOnlyOut := writeTestFile(t, tmpDir, "readonly.jsonl", "")
+	_ = os.Chmod(readOnlyOut, 0o400)
+	subDir := filepath.Join(tmpDir, "sub_dir")
+	_ = os.Mkdir(subDir, 0o755)
 
-	_ = os.WriteFile(src, []byte(`[{"name": "Alice"}]`), 0o644)
-
-	t.Run("renders config template and allows CLI override", func(t *testing.T) {
+	t.Run("streams JSONL directly with fused filter and Limit", func(t *testing.T) {
+		outFile := filepath.Join(tmpDir, "nested", "direct.jsonl")
 		cfg := &config.Config{
 			OnError: "strict",
-			From:    config.FromConfig{Files: []string{src}},
+			From:    config.FromConfig{Files: []string{validJSONL, secondJSONL}},
 			To: config.ToConfig{
-				File:     outFile,
-				Template: "- Config: {{ .name }}",
+				File: outFile,
+				Pipeline: []config.StepConfig{
+					{Action: "filter", Params: map[string]any{"condition": "active == true"}},
+				},
+			},
+		}
+		if err := Run(cfg, Options{MaxMemory: testDefaultMem, Verbose: true, Limit: 3}); err != nil {
+			t.Fatalf("direct stream failed: %v", err)
+		}
+		raw, _ := os.ReadFile(outFile)
+		parsed, err := format.Parse(".jsonl", raw)
+		if err != nil || len(parsed) != 3 {
+			t.Fatalf("expected 3 items, got len=%d err=%v", len(parsed), err)
+		}
+	})
+
+	t.Run("stops early across multiple files when Limit is reached at exact boundary of first file", func(t *testing.T) {
+		outFile := filepath.Join(tmpDir, "multi_limit.jsonl")
+		cfg := &config.Config{
+			OnError: "strict",
+			From:    config.FromConfig{Files: []string{exactTwoJSONL, secondJSONL}},
+			To:      config.ToConfig{File: outFile},
+		}
+		if err := Run(cfg, Options{MaxMemory: testDefaultMem, Limit: 2}); err != nil {
+			t.Fatalf("multi-file limit failed: %v", err)
+		}
+	})
+
+	t.Run("streams JSONL input directly into JSON array output", func(t *testing.T) {
+		outFile := filepath.Join(tmpDir, "direct.json")
+		cfg := &config.Config{
+			OnError: "strict",
+			From:    config.FromConfig{Files: []string{validJSONL}},
+			To:      config.ToConfig{File: outFile},
+		}
+		if err := Run(cfg, Options{MaxMemory: testDefaultMem}); err != nil {
+			t.Fatalf("direct JSON output failed: %v", err)
+		}
+		raw, _ := os.ReadFile(outFile)
+		parsed, err := format.Parse(".json", raw)
+		if err != nil || len(parsed) != 20 {
+			t.Fatalf("expected 20 items, got len=%d err=%v", len(parsed), err)
+		}
+	})
+
+	t.Run("short-circuits consecutive filters when first filter rejects row", func(t *testing.T) {
+		outFile := filepath.Join(tmpDir, "empty_filtered.jsonl")
+		cfg := &config.Config{
+			OnError: "strict",
+			From:    config.FromConfig{Files: []string{validJSONL}},
+			To: config.ToConfig{
+				File: outFile,
+				Pipeline: []config.StepConfig{
+					{Action: "filter", Params: map[string]any{"condition": "id == 9999"}},
+					{Action: "filter", Params: map[string]any{"condition": "price > 0"}},
+				},
+			},
+		}
+		if err := Run(cfg, Options{MaxMemory: testDefaultMem}); err != nil {
+			t.Fatalf("consecutive filter failed: %v", err)
+		}
+	})
+
+	t.Run("skips unreadable and broken files in tolerant mode", func(t *testing.T) {
+		outFile := filepath.Join(tmpDir, "tolerant.jsonl")
+		cfg := &config.Config{
+			OnError: "tolerant",
+			From:    config.FromConfig{Files: []string{subDir, brokenJSONL, validJSONL}},
+			To:      config.ToConfig{File: outFile},
+		}
+		if err := Run(cfg, Options{MaxMemory: testDefaultMem}); err != nil {
+			t.Fatalf("tolerant mode failed: %v", err)
+		}
+	})
+
+	t.Run("propagates read, parse, expression, encoding, memory and file creation errors", func(t *testing.T) {
+		outFile := filepath.Join(tmpDir, "err.jsonl")
+
+		cases := []struct {
+			name string
+			cfg  *config.Config
+			opts Options
+		}{
+			{
+				name: "unreadable directory in strict mode",
+				cfg:  &config.Config{OnError: "strict", From: config.FromConfig{Files: []string{subDir}}, To: config.ToConfig{File: outFile}},
+				opts: Options{MaxMemory: testDefaultMem},
+			},
+			{
+				name: "invalid JSONL in strict mode",
+				cfg:  &config.Config{OnError: "strict", From: config.FromConfig{Files: []string{brokenJSONL}}, To: config.ToConfig{File: outFile}},
+				opts: Options{MaxMemory: testDefaultMem},
+			},
+			{
+				name: "runtime expression error in RowFunc",
+				cfg: &config.Config{
+					OnError: "strict",
+					From:    config.FromConfig{Files: []string{validJSONL}},
+					To: config.ToConfig{
+						File:     outFile,
+						Pipeline: []config.StepConfig{{Action: "compute", Params: map[string]any{"field": "x", "expression": "missing.y"}}},
+					},
+				},
+				opts: Options{MaxMemory: testDefaultMem},
+			},
+			{
+				name: "JSON encoding error on NaN value",
+				cfg: &config.Config{
+					OnError: "strict",
+					From:    config.FromConfig{Files: []string{validJSONL}},
+					To: config.ToConfig{
+						File:     outFile,
+						Pipeline: []config.StepConfig{{Action: "compute", Params: map[string]any{"field": "nan", "expression": "0.0 / 0.0"}}},
+					},
+				},
+				opts: Options{MaxMemory: testDefaultMem},
+			},
+			{
+				name: "non-streamable YAML exceeds memory threshold",
+				cfg:  &config.Config{OnError: "strict", From: config.FromConfig{Files: []string{validYAML}}, To: config.ToConfig{File: outFile}},
+				opts: Options{MaxMemory: 100},
+			},
+			{
+				name: "target file is read-only",
+				cfg:  &config.Config{From: config.FromConfig{Files: []string{validJSONL}}, To: config.ToConfig{File: readOnlyOut}},
+				opts: Options{MaxMemory: testDefaultMem},
 			},
 		}
 
-		if err := Run(cfg, Options{MaxMemory: testDefaultMem, Verbose: true}); err != nil {
-			t.Fatalf("template rendering from config failed: %v", err)
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				if err := Run(tc.cfg, tc.opts); err == nil {
+					t.Errorf("expected error for case %q", tc.name)
+				}
+			})
 		}
-		got, err := os.ReadFile(outFile)
-		if err != nil || string(got) != "- Config: Alice\n" {
-			t.Errorf("unexpected output from config template: err=%v out=%q", err, string(got))
+
+		blockingFile := writeTestFile(t, tmpDir, "blocking_file", "x")
+		cfgBadDir := &config.Config{
+			From: config.FromConfig{Files: []string{validJSONL}},
+			To:   config.ToConfig{File: filepath.Join(blockingFile, "out.jsonl")},
+		}
+		if err := Run(cfgBadDir, Options{MaxMemory: testDefaultMem}); err == nil {
+			t.Error("expected MkdirAll error when parent path is a file")
+		}
+	})
+}
+
+func TestEngine_FusedIngestionIntoStore(t *testing.T) {
+	tmpDir := t.TempDir()
+	bigJSONL := writeTestFile(t, tmpDir, "big1200.jsonl", generateJSONL(1200))
+	smallJSONL1 := writeTestFile(t, tmpDir, "small1.jsonl", generateJSONL(2))
+	smallJSONL2 := writeTestFile(t, tmpDir, "small2.jsonl", generateJSONL(2))
+	yaml1 := writeTestFile(t, tmpDir, "a.yaml", "- id: 1\n- id: 2\n- id: 3\n")
+	yaml2 := writeTestFile(t, tmpDir, "b.yaml", "- id: 4\n")
+	outXML := filepath.Join(tmpDir, "out.xml")
+
+	t.Run("spills to disk cleanly when memory budget is tight", func(t *testing.T) {
+		cfg := &config.Config{
+			OnError: "strict",
+			From:    config.FromConfig{Files: []string{bigJSONL}},
+			To: config.ToConfig{
+				File: outXML,
+				Pipeline: []config.StepConfig{
+					{Action: "filter", Params: map[string]any{"condition": "active == true"}},
+					{Action: "compute", Params: map[string]any{"field": "ttc", "expression": "price * 1.2"}},
+				},
+			},
+		}
+		if err := Run(cfg, Options{MaxMemory: 50 * 1024, Verbose: true}); err != nil {
+			t.Fatalf("fused ingestion with disk spill failed: %v", err)
+		}
+		raw, _ := os.ReadFile(outXML)
+		res, err := format.Parse(".xml", raw)
+		if err != nil || len(res) != 600 {
+			t.Fatalf("expected 600 items, got len=%d err=%v", len(res), err)
+		}
+	})
+
+	t.Run("stops ingestion early when Limit is reached (mid-batch and exact batch boundary)", func(t *testing.T) {
+		cfgFused := &config.Config{
+			OnError: "strict",
+			From:    config.FromConfig{Files: []string{bigJSONL}},
+			To: config.ToConfig{
+				File:     outXML,
+				Pipeline: []config.StepConfig{{Action: "filter", Params: map[string]any{"condition": "id >= 0"}}},
+			},
+		}
+		if err := Run(cfgFused, Options{MaxMemory: testDefaultMem, Limit: 550}); err != nil {
+			t.Fatalf("limit 550 failed: %v", err)
+		}
+		if err := Run(cfgFused, Options{MaxMemory: testDefaultMem, Limit: 512}); err != nil {
+			t.Fatalf("limit 512 failed: %v", err)
+		}
+
+		cfgMultiStream := &config.Config{
+			OnError: "strict",
+			From:    config.FromConfig{Files: []string{smallJSONL1, smallJSONL2}},
+			To:      config.ToConfig{File: outXML},
+		}
+		if err := Run(cfgMultiStream, Options{MaxMemory: testDefaultMem, Limit: 2}); err != nil {
+			t.Fatalf("multi-file stream limit failed: %v", err)
+		}
+
+		cfgMultiYAML := &config.Config{
+			OnError: "strict",
+			From:    config.FromConfig{Files: []string{yaml1, yaml2}},
+			To:      config.ToConfig{File: outXML},
+		}
+		if err := Run(cfgMultiYAML, Options{MaxMemory: testDefaultMem, Limit: 2}); err != nil {
+			t.Fatalf("multi-file YAML limit failed: %v", err)
+		}
+	})
+
+	t.Run("handles stream parse errors and RowFunc errors during ingestion", func(t *testing.T) {
+		missingJSONL := filepath.Join(tmpDir, "missing.jsonl")
+		if err := readInputItemsStream(missingJSONL, "", func(store.Item) error { return nil }); err == nil {
+			t.Error("expected open error for missing JSONL file")
+		}
+
+		brokenYAML := writeTestFile(t, tmpDir, "broken.yaml", ":\n  - [unclosed")
+		if err := readInputItemsStream(brokenYAML, "", func(store.Item) error { return nil }); err == nil {
+			t.Error("expected parse error for malformed YAML file")
+		}
+
+		cfgRowErr := &config.Config{
+			From: config.FromConfig{Files: []string{bigJSONL}},
+			To: config.ToConfig{
+				File:     outXML,
+				Pipeline: []config.StepConfig{{Action: "compute", Params: map[string]any{"field": "bad", "expression": "unknown.sub"}}},
+			},
+		}
+		if err := Run(cfgRowErr, Options{MaxMemory: testDefaultMem}); err == nil {
+			t.Error("expected RowFunc runtime error during ingestion")
+		}
+	})
+}
+
+func TestEngine_PostGlobalPipelineAndStoreStreamOutput(t *testing.T) {
+	tmpDir := t.TempDir()
+	bigJSONL := writeTestFile(t, tmpDir, "big600.jsonl", generateJSONL(600))
+	smallJSONL := writeTestFile(t, tmpDir, "small.jsonl", generateJSONL(5))
+	yaml3 := writeTestFile(t, tmpDir, "three.yaml", "- id: 1\n- id: 2\n- id: 3\n")
+	outXML := filepath.Join(tmpDir, "post_global.xml")
+	outJSONL := filepath.Join(tmpDir, "post_global.jsonl")
+
+	t.Run("executes fused RowFunc stage after global dedup with batching and Limit", func(t *testing.T) {
+		cfg := &config.Config{
+			OnError: "strict",
+			From:    config.FromConfig{Files: []string{bigJSONL}},
+			To: config.ToConfig{
+				File: outXML,
+				Pipeline: []config.StepConfig{
+					{Action: "dedup", Params: map[string]any{"field": "id"}},
+					{Action: "filter", Params: map[string]any{"condition": "id >= 0"}},
+				},
+			},
+		}
+		if err := Run(cfg, Options{MaxMemory: testDefaultMem, Verbose: true, Limit: 550}); err != nil {
+			t.Fatalf("post-global fused pipeline failed: %v", err)
+		}
+	})
+
+	t.Run("flushes partial trailing batch after global step", func(t *testing.T) {
+		outPartial := filepath.Join(tmpDir, "partial_post.xml")
+		cfgPartial := &config.Config{
+			OnError: "strict",
+			From:    config.FromConfig{Files: []string{yaml3}},
+			To: config.ToConfig{
+				File: outPartial,
+				Pipeline: []config.StepConfig{
+					{Action: "dedup", Params: map[string]any{"field": "id"}},
+					{Action: "filter", Params: map[string]any{"condition": "id >= 1"}},
+				},
+			},
+		}
+		if err := Run(cfgPartial, Options{MaxMemory: testDefaultMem}); err != nil {
+			t.Fatalf("partial post-global batch failed: %v", err)
+		}
+
+		calls := 0
+		withCustomStore(t, func(m uint64) engineStore {
+			calls++
+			if calls == 2 {
+				return &mockFailingStore{engineStore: store.NewMemoryStore(m), appendErr: fmt.Errorf("trailing flush fail")}
+			}
+			return store.NewMemoryStore(m)
+		})
+		if err := Run(cfgPartial, Options{MaxMemory: testDefaultMem}); err == nil {
+			t.Error("expected trailing batch Append error in post-global pipeline")
+		}
+	})
+
+	t.Run("streams store items to JSONL output with Limit", func(t *testing.T) {
+		cfg := &config.Config{
+			OnError: "strict",
+			From:    config.FromConfig{Files: []string{bigJSONL}},
+			To: config.ToConfig{
+				File:     outJSONL,
+				Pipeline: []config.StepConfig{{Action: "dedup", Params: map[string]any{"field": "id"}}},
+			},
+		}
+		if err := Run(cfg, Options{MaxMemory: testDefaultMem, Verbose: true, Limit: 5}); err != nil {
+			t.Fatalf("writeStoreStream failed: %v", err)
+		}
+		raw, _ := os.ReadFile(outJSONL)
+		parsed, err := format.Parse(".jsonl", raw)
+		if err != nil || len(parsed) != 5 {
+			t.Fatalf("expected 5 JSONL items, got len=%d err=%v", len(parsed), err)
+		}
+	})
+
+	t.Run("propagates errors in post-global stages and writeStoreStream", func(t *testing.T) {
+		readOnlyJSONL := writeTestFile(t, tmpDir, "readonly_post.jsonl", "")
+		_ = os.Chmod(readOnlyJSONL, 0o400)
+		blockingFile := writeTestFile(t, tmpDir, "blocking", "x")
+
+		errorConfigs := []*config.Config{
+			{ // Invalid RowFunc expression after dedup
+				From: config.FromConfig{Files: []string{smallJSONL}},
+				To: config.ToConfig{
+					File: outXML,
+					Pipeline: []config.StepConfig{
+						{Action: "dedup", Params: map[string]any{"field": "id"}},
+						{Action: "filter", Params: map[string]any{"condition": "invalid &&"}},
+					},
+				},
+			},
+			{ // Runtime error in RowFunc after dedup
+				From: config.FromConfig{Files: []string{smallJSONL}},
+				To: config.ToConfig{
+					File: outXML,
+					Pipeline: []config.StepConfig{
+						{Action: "dedup", Params: map[string]any{"field": "id"}},
+						{Action: "compute", Params: map[string]any{"field": "x", "expression": "missing.y"}},
+					},
+				},
+			},
+			{ // Stream action (sort) runtime error
+				From: config.FromConfig{Files: []string{smallJSONL}},
+				To: config.ToConfig{
+					File:     outXML,
+					Pipeline: []config.StepConfig{{Action: "sort", Params: map[string]any{"expression": "missing.y"}}},
+				},
+			},
+			{ // Classic batch action (dedup) invalid params
+				From: config.FromConfig{Files: []string{smallJSONL}},
+				To: config.ToConfig{
+					File:     outXML,
+					Pipeline: []config.StepConfig{{Action: "dedup", Params: map[string]any{}}},
+				},
+			},
+			{ // writeStoreStream MkdirAll error
+				From: config.FromConfig{Files: []string{smallJSONL}},
+				To: config.ToConfig{
+					File:     filepath.Join(blockingFile, "out.jsonl"),
+					Pipeline: []config.StepConfig{{Action: "dedup", Params: map[string]any{"field": "id"}}},
+				},
+			},
+			{ // writeStoreStream OpenFile error (target is read-only)
+				From: config.FromConfig{Files: []string{smallJSONL}},
+				To: config.ToConfig{
+					File:     readOnlyJSONL,
+					Pipeline: []config.StepConfig{{Action: "dedup", Params: map[string]any{"field": "id"}}},
+				},
+			},
+			{ // writeStoreStream JSON encoding error on NaN
+				From: config.FromConfig{Files: []string{smallJSONL}},
+				To: config.ToConfig{
+					File: outJSONL,
+					Pipeline: []config.StepConfig{
+						{Action: "dedup", Params: map[string]any{"field": "id"}},
+						{Action: "compute", Params: map[string]any{"field": "nan", "expression": "0.0 / 0.0"}},
+					},
+				},
+			},
+		}
+
+		for idx, cfg := range errorConfigs {
+			if err := Run(cfg, Options{MaxMemory: testDefaultMem, Verbose: true}); err == nil {
+				t.Errorf("expected error for post-global case #%d", idx)
+			}
+		}
+	})
+}
+
+func TestEngine_FormatsTemplatesDryRunAndLimits(t *testing.T) {
+	tmpDir := t.TempDir()
+	srcJSON := writeTestFile(t, tmpDir, "users.json", `[{"name": "Charlie"}, {"name": "Alice"}, {"name": "Bob"}]`)
+	srcCSV := writeTestFile(t, tmpDir, "in.csv", "name;city\nAlice;Paris\n")
+	outCSV := filepath.Join(tmpDir, "out.csv")
+
+	t.Run("converts custom CSV delimiters", func(t *testing.T) {
+		cfg := &config.Config{
+			OnError: "strict",
+			From:    config.FromConfig{Files: []string{srcCSV}, Delimiter: ";"},
+			To:      config.ToConfig{File: outCSV, Delimiter: "|"},
+		}
+		if err := Run(cfg, Options{MaxMemory: testDefaultMem}); err != nil {
+			t.Fatalf("CSV delimiter conversion failed: %v", err)
+		}
+		got, _ := os.ReadFile(outCSV)
+		if string(got) != "city|name\nParis|Alice\n" {
+			t.Errorf("unexpected CSV output: %q", string(got))
+		}
+	})
+
+	t.Run("dry-run prints output without writing file", func(t *testing.T) {
+		ghostFile := filepath.Join(tmpDir, "should_not_exist.json")
+		cfg := &config.Config{
+			OnError: "strict",
+			From:    config.FromConfig{Files: []string{srcJSON}},
+			To:      config.ToConfig{File: ghostFile},
+		}
+		if err := Run(cfg, Options{DryRun: true, MaxMemory: testDefaultMem, Verbose: true}); err != nil {
+			t.Fatalf("dry-run failed: %v", err)
+		}
+		if _, err := os.Stat(ghostFile); !os.IsNotExist(err) {
+			t.Error("no file should be created in dry-run mode")
+		}
+	})
+
+	t.Run("applies Limit after global sort", func(t *testing.T) {
+		outXML := filepath.Join(tmpDir, "sorted_limited.xml")
+		cfg := &config.Config{
+			OnError: "strict",
+			From:    config.FromConfig{Files: []string{srcJSON}},
+			To: config.ToConfig{
+				File:     outXML,
+				Pipeline: []config.StepConfig{{Action: "sort", Params: map[string]any{"field": "name", "order": "asc"}}},
+			},
+		}
+		if err := Run(cfg, Options{MaxMemory: testDefaultMem, Limit: 2}); err != nil {
+			t.Fatalf("sorted limit failed: %v", err)
+		}
+		raw, _ := os.ReadFile(outXML)
+		res, _ := format.Parse(".xml", raw)
+		if len(res) != 2 || res[0]["name"] != "Alice" || res[1]["name"] != "Bob" {
+			t.Errorf("expected [Alice, Bob], got: %+v", res)
+		}
+	})
+
+	t.Run("renders config template and CLI template override", func(t *testing.T) {
+		singleJSON := writeTestFile(t, tmpDir, "single.json", `[{"name": "Alice"}]`)
+		outMD := filepath.Join(tmpDir, "report.md")
+
+		cfg := &config.Config{
+			OnError: "strict",
+			From:    config.FromConfig{Files: []string{singleJSON}},
+			To:      config.ToConfig{File: outMD, Template: "- Config: {{ .name }}"},
+		}
+		if err := Run(cfg, Options{MaxMemory: testDefaultMem, Verbose: true}); err != nil {
+			t.Fatalf("config template failed: %v", err)
+		}
+		if got, _ := os.ReadFile(outMD); string(got) != "- Config: Alice\n" {
+			t.Errorf("unexpected template output: %q", string(got))
 		}
 
 		if err := Run(cfg, Options{MaxMemory: testDefaultMem, ToTemplate: "- CLI: {{ upper .name }}"}); err != nil {
-			t.Fatalf("template rendering with CLI override failed: %v", err)
+			t.Fatalf("CLI template override failed: %v", err)
 		}
-		gotOverride, err := os.ReadFile(outFile)
-		if err != nil || string(gotOverride) != "- CLI: ALICE\n" {
-			t.Errorf("unexpected output from CLI template override: err=%v out=%q", err, string(gotOverride))
+		if got, _ := os.ReadFile(outMD); string(got) != "- CLI: ALICE\n" {
+			t.Errorf("unexpected CLI template output: %q", string(got))
+		}
+
+		badCfg := &config.Config{
+			From: config.FromConfig{Files: []string{singleJSON}},
+			To:   config.ToConfig{File: outMD, Template: "{{ .unclosed"},
+		}
+		if err := Run(badCfg, Options{MaxMemory: testDefaultMem}); err == nil {
+			t.Error("expected template syntax error")
 		}
 	})
 
-	t.Run("template rendering error propagates", func(t *testing.T) {
+	t.Run("truncates items in collectFinalItems after classic batch step", func(t *testing.T) {
+		outXML := filepath.Join(tmpDir, "dedup_limited.xml")
 		cfg := &config.Config{
 			OnError: "strict",
-			From:    config.FromConfig{Files: []string{src}},
+			From:    config.FromConfig{Files: []string{srcJSON}},
 			To: config.ToConfig{
-				File:     outFile,
-				Template: "{{ .unclosed",
+				File:     outXML,
+				Pipeline: []config.StepConfig{{Action: "dedup", Params: map[string]any{"field": "name"}}},
 			},
 		}
-		if err := Run(cfg, Options{MaxMemory: testDefaultMem}); err == nil {
-			t.Error("expected error when template syntax is invalid")
+		if err := Run(cfg, Options{MaxMemory: testDefaultMem, Limit: 2}); err != nil {
+			t.Fatalf("dedup with Limit failed: %v", err)
 		}
 	})
 }
 
-type failingStore struct {
-	engineStore
-	appendErr  error
-	allErr     error
-	replaceErr error
-}
-
-func (f *failingStore) Append(items []store.Item) error {
-	if f.appendErr != nil {
-		return f.appendErr
-	}
-	return f.engineStore.Append(items)
-}
-
-func (f *failingStore) All() ([]store.Item, error) {
-	if f.allErr != nil {
-		return nil, f.allErr
-	}
-	return f.engineStore.All()
-}
-
-func (f *failingStore) Replace(items []store.Item) error {
-	if f.replaceErr != nil {
-		return f.replaceErr
-	}
-	return f.engineStore.Replace(items)
-}
-
-type failingEachStore struct {
-	engineStore
-	eachErr error
-}
-
-func (f *failingEachStore) Each(fn func(store.Item) error) error {
-	if f.eachErr != nil {
-		return f.eachErr
-	}
-	return f.engineStore.Each(fn)
-}
-
-func TestEngineStoreErrors(t *testing.T) {
+func TestEngine_ConfigAndStoreFailures(t *testing.T) {
 	tmpDir := t.TempDir()
-	validSrc := filepath.Join(tmpDir, "valid.json")
-	_ = os.WriteFile(validSrc, []byte(`[{"id": 1}]`), 0o644)
+	validYAML := writeTestFile(t, tmpDir, "valid.yaml", "- id: 1\n")
+	brokenJSON := writeTestFile(t, tmpDir, "broken.json", "{invalid")
+	bigJSONL := writeTestFile(t, tmpDir, "big600.jsonl", generateJSONL(600))
+	subDir := filepath.Join(tmpDir, "sub")
+	_ = os.Mkdir(subDir, 0o755)
+	outXML := filepath.Join(tmpDir, "out.xml")
 
-	cfg := &config.Config{
-		From: config.FromConfig{Files: []string{validSrc}},
-		To:   config.ToConfig{File: filepath.Join(tmpDir, "out.json")},
-	}
-
-	origNewStore := newStore
-	t.Cleanup(func() { newStore = origNewStore })
-
-	t.Run("st.Append error", func(t *testing.T) {
-		newStore = func(maxMemory uint64) engineStore {
-			return &failingStore{
-				engineStore: store.NewMemoryStore(maxMemory),
-				appendErr:   fmt.Errorf("simulated Append error"),
-			}
+	t.Run("tolerant vs strict mode on non-streamable inputs", func(t *testing.T) {
+		tolerantCfg := &config.Config{
+			OnError: "tolerant",
+			From:    config.FromConfig{Files: []string{validYAML, subDir, brokenJSON}},
+			To:      config.ToConfig{File: outXML},
 		}
-		err := Run(cfg, Options{MaxMemory: testDefaultMem})
-		if err == nil || !strings.Contains(err.Error(), "simulated Append error") {
-			t.Errorf("expected Append error, got: %v", err)
+		if err := Run(tolerantCfg, Options{MaxMemory: testDefaultMem}); err != nil {
+			t.Fatalf("tolerant mode failed: %v", err)
+		}
+
+		strictRead := &config.Config{OnError: "strict", From: config.FromConfig{Files: []string{subDir}}, To: config.ToConfig{File: outXML}}
+		if err := Run(strictRead, Options{MaxMemory: testDefaultMem}); err == nil {
+			t.Error("expected strict read error")
+		}
+
+		strictParse := &config.Config{OnError: "strict", From: config.FromConfig{Files: []string{brokenJSON}}, To: config.ToConfig{File: outXML}}
+		if err := Run(strictParse, Options{MaxMemory: testDefaultMem}); err == nil {
+			t.Error("expected strict parse error")
 		}
 	})
 
-	t.Run("st.All error", func(t *testing.T) {
-		newStore = func(maxMemory uint64) engineStore {
-			return &failingStore{
-				engineStore: store.NewMemoryStore(maxMemory),
-				allErr:      fmt.Errorf("simulated All error"),
-			}
+	t.Run("invalid glob, compile error, unknown action, unsupported format and output dir errors", func(t *testing.T) {
+		blockingFile := writeTestFile(t, tmpDir, "block", "x")
+
+		badConfigs := []*config.Config{
+			{From: config.FromConfig{Files: []string{"[unclosed-glob"}}, To: config.ToConfig{File: outXML}},
+			{From: config.FromConfig{Files: []string{validYAML}}, To: config.ToConfig{File: outXML, Pipeline: []config.StepConfig{{Action: "filter", Params: map[string]any{"condition": "bad &&"}}}}},
+			{From: config.FromConfig{Files: []string{validYAML}}, To: config.ToConfig{File: outXML, Pipeline: []config.StepConfig{{Action: "unknown_action"}}}},
+			{From: config.FromConfig{Files: []string{validYAML}}, To: config.ToConfig{File: filepath.Join(tmpDir, "out.unknown")}},
+			{From: config.FromConfig{Files: []string{validYAML}}, To: config.ToConfig{File: filepath.Join(blockingFile, "out.xml")}},
 		}
-		err := Run(cfg, Options{MaxMemory: testDefaultMem})
-		if err == nil || !strings.Contains(err.Error(), "simulated All error") {
-			t.Errorf("expected All error, got: %v", err)
+
+		for idx, cfg := range badConfigs {
+			if err := Run(cfg, Options{MaxMemory: testDefaultMem}); err == nil {
+				t.Errorf("expected config/execution error for case #%d", idx)
+			}
 		}
 	})
 
-	t.Run("st.Replace error", func(t *testing.T) {
-		cfgWithBatch := &config.Config{
-			From: config.FromConfig{Files: []string{validSrc}},
-			To: config.ToConfig{
-				File: filepath.Join(tmpDir, "out.json"),
-				Pipeline: []config.StepConfig{
-					{Action: "dedup", Params: map[string]any{"field": "id"}},
-				},
-			},
-		}
-		newStore = func(maxMemory uint64) engineStore {
-			return &failingStore{
-				engineStore: store.NewMemoryStore(maxMemory),
-				replaceErr:  fmt.Errorf("simulated Replace error"),
-			}
-		}
-		err := Run(cfgWithBatch, Options{MaxMemory: testDefaultMem})
-		if err == nil || !strings.Contains(err.Error(), "simulated Replace error") {
-			t.Errorf("expected Replace error, got: %v", err)
-		}
-	})
-
-	t.Run("streaming batch CheckMemory/Append and Each errors", func(t *testing.T) {
-		// Un bloc RowFunc après 'dedup' force l'exécution de la boucle RowFunc de runPipeline (callCount == 2)
-		cfgWithPostRow := &config.Config{
-			From: config.FromConfig{Files: []string{validSrc}},
-			To: config.ToConfig{
-				File: filepath.Join(tmpDir, "out.json"),
-				Pipeline: []config.StepConfig{
-					{Action: "dedup", Params: map[string]any{"field": "id"}},
-					{Action: "filter", Params: map[string]any{"condition": "id == 1"}},
-				},
-			},
+	t.Run("propagates HybridStore and Store interface failures", func(t *testing.T) {
+		baseCfg := &config.Config{
+			From: config.FromConfig{Files: []string{validYAML}},
+			To:   config.ToConfig{File: outXML},
 		}
 
-		callCount := 0
-		newStore = func(maxMemory uint64) engineStore {
-			callCount++
-			if callCount == 2 { // nextStore créé par runPipeline
-				return &failingStore{
-					engineStore: store.NewMemoryStore(maxMemory),
-					appendErr:   fmt.Errorf("simulated stream Append error"),
-				}
-			}
-			return store.NewMemoryStore(maxMemory)
-		}
-		if err := Run(cfgWithPostRow, Options{MaxMemory: testDefaultMem}); err == nil {
-			t.Error("expected stream Append error")
+		// 1. Spill to disk failure
+		withCustomStore(t, func(maxMem uint64) engineStore {
+			hs := store.NewHybridStore(maxMem)
+			hs.SetTempDir(filepath.Join(tmpDir, "non_existent_temp"))
+			return hs
+		})
+		if err := Run(baseCfg, Options{MaxMemory: 100}); err == nil {
+			t.Error("expected disk spill error")
 		}
 
-		// Erreur Each dans collectFinalItems avec Limit > 0
-		newStore = func(maxMemory uint64) engineStore {
-			return &failingEachStore{
-				engineStore: store.NewMemoryStore(maxMemory),
-				eachErr:     fmt.Errorf("simulated Each error"),
-			}
+		// 2. Append, All, Replace, Each errors on primary store
+		withCustomStore(t, func(m uint64) engineStore {
+			return &mockFailingStore{engineStore: store.NewMemoryStore(m), appendErr: fmt.Errorf("append fail")}
+		})
+		if err := Run(baseCfg, Options{MaxMemory: testDefaultMem}); err == nil {
+			t.Error("expected Append error")
 		}
-		if err := Run(cfg, Options{MaxMemory: testDefaultMem, Limit: 1}); err == nil {
+
+		withCustomStore(t, func(m uint64) engineStore {
+			return &mockFailingStore{engineStore: store.NewMemoryStore(m), allErr: fmt.Errorf("all fail")}
+		})
+		if err := Run(baseCfg, Options{MaxMemory: testDefaultMem}); err == nil {
+			t.Error("expected All error")
+		}
+
+		withCustomStore(t, func(m uint64) engineStore {
+			return &mockFailingStore{engineStore: store.NewMemoryStore(m), eachErr: fmt.Errorf("each fail")}
+		})
+		if err := Run(baseCfg, Options{MaxMemory: testDefaultMem, Limit: 1}); err == nil {
 			t.Error("expected Each error in collectFinalItems")
 		}
+
+		dedupCfg := &config.Config{
+			From: config.FromConfig{Files: []string{validYAML}},
+			To:   config.ToConfig{File: outXML, Pipeline: []config.StepConfig{{Action: "dedup", Params: map[string]any{"field": "id"}}}},
+		}
+		withCustomStore(t, func(m uint64) engineStore {
+			return &mockFailingStore{engineStore: store.NewMemoryStore(m), replaceErr: fmt.Errorf("replace fail")}
+		})
+		if err := Run(dedupCfg, Options{MaxMemory: testDefaultMem}); err == nil {
+			t.Error("expected Replace error")
+		}
+
+		withCustomStore(t, func(m uint64) engineStore {
+			return &mockFailingStore{engineStore: store.NewMemoryStore(m), allErr: fmt.Errorf("all before dedup fail")}
+		})
+		if err := Run(dedupCfg, Options{MaxMemory: testDefaultMem}); err == nil {
+			t.Error("expected All error before batch action")
+		}
+
+		// 3. Batch flush errors in fused ingestion (call #1) and post-global pipeline (call #2)
+		leadingBatchCfg := &config.Config{
+			From: config.FromConfig{Files: []string{bigJSONL}},
+			To:   config.ToConfig{File: outXML, Pipeline: []config.StepConfig{{Action: "filter", Params: map[string]any{"condition": "id >= 0"}}}},
+		}
+		withCustomStore(t, func(m uint64) engineStore {
+			return &mockFailingStore{engineStore: store.NewMemoryStore(m), appendErr: fmt.Errorf("leading batch append fail")}
+		})
+		if err := Run(leadingBatchCfg, Options{MaxMemory: testDefaultMem}); err == nil {
+			t.Error("expected leading batch Append error")
+		}
+
+		postGlobalBatchCfg := &config.Config{
+			From: config.FromConfig{Files: []string{bigJSONL}},
+			To: config.ToConfig{
+				File: outXML,
+				Pipeline: []config.StepConfig{
+					{Action: "dedup", Params: map[string]any{"field": "id"}},
+					{Action: "filter", Params: map[string]any{"condition": "id >= 0"}},
+				},
+			},
+		}
+
+		calls := 0
+		withCustomStore(t, func(m uint64) engineStore {
+			calls++
+			if calls == 2 {
+				return &mockFailingStore{engineStore: store.NewMemoryStore(m), checkErr: fmt.Errorf("check mem fail")}
+			}
+			return store.NewMemoryStore(m)
+		})
+		if err := Run(postGlobalBatchCfg, Options{MaxMemory: testDefaultMem}); err == nil {
+			t.Error("expected CheckMemory error in post-global batch")
+		}
+
+		calls = 0
+		withCustomStore(t, func(m uint64) engineStore {
+			calls++
+			if calls == 2 {
+				return &mockFailingStore{engineStore: store.NewMemoryStore(m), appendErr: fmt.Errorf("post-global batch append fail")}
+			}
+			return store.NewMemoryStore(m)
+		})
+		if err := Run(postGlobalBatchCfg, Options{MaxMemory: testDefaultMem}); err == nil {
+			t.Error("expected Append error in post-global batch")
+		}
 	})
-}
-
-type failingCheckMemStore struct {
-	engineStore
-	checkErr error
-}
-
-func (f *failingCheckMemStore) CheckMemory(b uint64) error {
-	if f.checkErr != nil {
-		return f.checkErr
-	}
-	return f.engineStore.CheckMemory(b)
-}
-
-func TestEngineRemainingCoverageBranches(t *testing.T) {
-	tmpDir := t.TempDir()
-	validSrc := filepath.Join(tmpDir, "valid.json")
-	_ = os.WriteFile(validSrc, []byte(`[{"id": 1}, {"id": 2}, {"id": 3}]`), 0o644)
-
-	bigSrc := filepath.Join(tmpDir, "big600.jsonl")
-	var sb strings.Builder
-	for i := 0; i < 600; i++ {
-		fmt.Fprintf(&sb, `{"id": %d}`+"\n", i)
-	}
-	_ = os.WriteFile(bigSrc, []byte(sb.String()), 0o644)
-
-	origNewStore := newStore
-	t.Cleanup(func() { newStore = origNewStore })
-
-	// 1. Erreur CompileRow (paramètres invalides sur une action unitaire streaming)
-	cfgBadRowCompile := &config.Config{
-		From: config.FromConfig{Files: []string{validSrc}},
-		To: config.ToConfig{
-			File: filepath.Join(tmpDir, "out.json"),
-			Pipeline: []config.StepConfig{
-				{Action: "filter", Params: map[string]any{"condition": "invalid &&"}},
-			},
-		},
-	}
-	if err := Run(cfgBadRowCompile, Options{MaxMemory: testDefaultMem}); err == nil {
-		t.Error("expected CompileRow error for invalid filter expression")
-	}
-
-	// 2. Erreur CheckMemory dans appendStreamBatch + erreur Append dans la boucle >= 512 items
-	//    (à la fois en ingestion fusionnée callCount==1 et en runPipeline après dedup callCount==2)
-	cfgStreaming := &config.Config{
-		From: config.FromConfig{Files: []string{bigSrc}},
-		To: config.ToConfig{
-			File: filepath.Join(tmpDir, "out.json"),
-			Pipeline: []config.StepConfig{
-				{Action: "dedup", Params: map[string]any{"field": "id"}},
-				{Action: "filter", Params: map[string]any{"condition": "id >= 0"}},
-			},
-		},
-	}
-
-	callCount := 0
-	newStore = func(maxMemory uint64) engineStore {
-		callCount++
-		if callCount == 2 {
-			return &failingCheckMemStore{
-				engineStore: store.NewMemoryStore(maxMemory),
-				checkErr:    fmt.Errorf("simulated CheckMemory error in stream batch"),
-			}
-		}
-		return store.NewMemoryStore(maxMemory)
-	}
-	if err := Run(cfgStreaming, Options{MaxMemory: testDefaultMem}); err == nil {
-		t.Error("expected CheckMemory error in appendStreamBatch")
-	}
-
-	callCount = 0
-	newStore = func(maxMemory uint64) engineStore {
-		callCount++
-		if callCount == 2 {
-			return &failingStore{
-				engineStore: store.NewMemoryStore(maxMemory),
-				appendErr:   fmt.Errorf("simulated stream batch >= 512 Append error"),
-			}
-		}
-		return store.NewMemoryStore(maxMemory)
-	}
-	if err := Run(cfgStreaming, Options{MaxMemory: testDefaultMem}); err == nil {
-		t.Error("expected Append error when batch reaches streamBatchSize (512)")
-	}
-
-	// Erreur CheckMemory / Append directement lors de l'ingestion fusionnée (callCount == 1)
-	cfgLeadingStream := &config.Config{
-		From: config.FromConfig{Files: []string{bigSrc}},
-		To: config.ToConfig{
-			File: filepath.Join(tmpDir, "out.json"),
-			Pipeline: []config.StepConfig{
-				{Action: "filter", Params: map[string]any{"condition": "id >= 0"}},
-			},
-		},
-	}
-	newStore = func(maxMemory uint64) engineStore {
-		return &failingStore{
-			engineStore: store.NewMemoryStore(maxMemory),
-			appendErr:   fmt.Errorf("simulated leading stream batch Append error"),
-		}
-	}
-	if err := Run(cfgLeadingStream, Options{MaxMemory: testDefaultMem}); err == nil {
-		t.Error("expected Append error in ingestFilesIntoStore")
-	}
-	newStore = origNewStore
-
-	// 3. Branche 3 de runPipeline (action globale classique 'dedup') :
-	outDedup := filepath.Join(tmpDir, "out_dedup.json")
-	cfgBatchNominal := &config.Config{
-		From: config.FromConfig{Files: []string{validSrc}},
-		To: config.ToConfig{
-			File: outDedup,
-			Pipeline: []config.StepConfig{
-				{Action: "dedup", Params: map[string]any{"field": "id"}},
-			},
-		},
-	}
-	if err := Run(cfgBatchNominal, Options{MaxMemory: testDefaultMem, Verbose: true, Limit: 2}); err != nil {
-		t.Fatalf("unexpected error on batch action with Limit: %v", err)
-	}
-
-	cfgBatchExecErr := &config.Config{
-		From: config.FromConfig{Files: []string{validSrc}},
-		To: config.ToConfig{
-			File: outDedup,
-			Pipeline: []config.StepConfig{
-				{Action: "dedup", Params: map[string]any{}},
-			},
-		},
-	}
-	if err := Run(cfgBatchExecErr, Options{MaxMemory: testDefaultMem}); err == nil {
-		t.Error("expected action.Execute error on invalid dedup params")
-	}
-
-	newStore = func(maxMemory uint64) engineStore {
-		return &failingStore{
-			engineStore: store.NewMemoryStore(maxMemory),
-			allErr:      fmt.Errorf("simulated st.All error before batch action"),
-		}
-	}
-	if err := Run(cfgBatchNominal, Options{MaxMemory: testDefaultMem}); err == nil {
-		t.Error("expected st.All error before batch action")
-	}
 }

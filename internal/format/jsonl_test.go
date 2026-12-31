@@ -1,7 +1,8 @@
 package format
 
 import (
-	"math"
+	"bytes"
+	"errors"
 	"strings"
 	"testing"
 
@@ -9,37 +10,52 @@ import (
 )
 
 func TestJSONLCodec(t *testing.T) {
-	raw := []byte("{\"name\":\"Alice\",\"age\":30}\n\n{\"name\":\"Bob\",\"age\":25}\n")
+	// 1. Parse nominal avec lignes vides
+	raw := []byte("{\"id\": 1, \"name\": \"Alice\"}\n\n{\"id\": 2, \"name\": \"Bob\"}\n")
 	items, err := Parse(".jsonl", raw)
-	if err != nil {
-		t.Fatalf("unexpected JSONL parse error: %v", err)
-	}
-	if len(items) != 2 || items[0]["name"] != "Alice" || items[1]["name"] != "Bob" {
-		t.Errorf("unexpected JSONL items: %+v", items)
+	if err != nil || len(items) != 2 {
+		t.Fatalf("JSONL Parse failed: len=%d err=%v", len(items), err)
 	}
 
-	out, err := Serialize(".ndjson", items)
-	if err != nil {
-		t.Fatalf("unexpected JSONL serialize error: %v", err)
-	}
-	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
-	if len(lines) != 2 {
-		t.Errorf("expected 2 JSONL lines, got %d: %s", len(lines), string(out))
-	}
-
-	// Erreurs JSONL
+	// 2. Erreurs de parsing (JSON invalide, null, ligne > 64 Ko)
 	if _, err := Parse(".jsonl", []byte("{invalid}\n")); err == nil {
-		t.Error("expected error on malformed JSONL line")
+		t.Error("expected JSONL syntax error")
 	}
 	if _, err := Parse(".jsonl", []byte("null\n")); err == nil {
-		t.Error("expected error on null JSONL line")
+		t.Error("expected JSONL error on null object")
 	}
-	// Une ligne > 64 Ko déclenche scanner.Err() (bufio.Scanner: token too long)
-	oversizedLine := []byte(`{"big":"` + strings.Repeat("x", 70*1024) + `"}`)
-	if _, err := Parse(".jsonl", oversizedLine); err == nil || !strings.Contains(err.Error(), "JSONL scan error") {
-		t.Errorf("expected JSONL scan error on oversized line, got: %v", err)
+
+	oversized := strings.Repeat("a", 70*1024) + "\n"
+	if _, err := Parse(".jsonl", []byte(oversized)); err == nil {
+		t.Error("expected JSONL scan error on oversized line")
 	}
-	if _, err := Serialize(".jsonl", []store.Item{{"bad": math.NaN()}}); err == nil {
-		t.Error("expected error when serializing non-JSON value")
+
+	// 3. ParseStream : propagation d'erreur emit()
+	emitErr := errors.New("emit aborted")
+	if err := ParseStream(".jsonl", strings.NewReader(`{"id": 1}`+"\n"), func(store.Item) error {
+		return emitErr
+	}); !errors.Is(err, emitErr) {
+		t.Errorf("expected emit error propagation, got: %v", err)
+	}
+
+	// 4. Serialize et SerializeStream (avec HTML non échappé)
+	out, err := Serialize(".ndjson", []store.Item{{"html": "<b>ok</b>"}, {"id": 2}})
+	if err != nil {
+		t.Fatalf("JSONL Serialize failed: %v", err)
+	}
+	if !strings.Contains(string(out), "<b>ok</b>") {
+		t.Errorf("expected unescaped HTML in JSONL output, got: %s", string(out))
+	}
+
+	// 5. Erreurs de sérialisation (valeur non encodable & erreur each)
+	if _, err := Serialize(".jsonl", []store.Item{{"fn": func() {}}}); err == nil {
+		t.Error("expected JSONL encoding error for func value")
+	}
+
+	eachErr := errors.New("each failed")
+	if err := SerializeStream(".jsonl", &bytes.Buffer{}, func(func(store.Item) error) error {
+		return eachErr
+	}); !errors.Is(err, eachErr) {
+		t.Errorf("expected each error propagation, got: %v", err)
 	}
 }

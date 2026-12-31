@@ -6,7 +6,7 @@ import (
 	"runtime/metrics"
 )
 
-const heapObjectsMetric = "/memory/classes/heap/objects:bytes"
+var heapObjectsMetric = "/memory/classes/heap/objects:bytes"
 
 func currentHeapObjectsBytes() uint64 {
 	sample := [1]metrics.Sample{{Name: heapObjectsMetric}}

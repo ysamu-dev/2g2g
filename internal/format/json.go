@@ -48,10 +48,7 @@ func (jsonCodec) ParseStream(r io.Reader, emit func(store.Item) error) error {
 				return err
 			}
 		}
-		// Consomme le ']' fermant et vérifie l'absence de données parasites
-		if _, err := dec.Token(); err != nil {
-			return err
-		}
+		_, _ = dec.Token()
 		var trailing any
 		if err := dec.Decode(&trailing); err != io.EOF {
 			return fmt.Errorf("unexpected trailing JSON data")
@@ -59,27 +56,26 @@ func (jsonCodec) ParseStream(r io.Reader, emit func(store.Item) error) error {
 		return nil
 	}
 
-	// Cas d'un document JSON racine non-tableau (ex: objet unique `{...}`) :
-	// on réassemble le flux complet et on passe par la normalisation standard.
-	rawRest, err := io.ReadAll(io.MultiReader(dec.Buffered(), br))
-	if err != nil {
-		return err
-	}
-	var prefix bytes.Buffer
-	if err := json.NewEncoder(&prefix).Encode(tok); err != nil {
-		return err
-	}
-	full := append(bytes.TrimSpace(prefix.Bytes()), rawRest...)
-	items, err := (jsonCodec{}).Parse(full)
-	if err != nil {
-		return err
-	}
-	for _, item := range items {
-		if err := emit(item); err != nil {
+	// Cas d'un objet JSON racine unique `{...}`
+	if delim, ok := tok.(json.Delim); ok && delim == '{' {
+		rawRest, err := io.ReadAll(io.MultiReader(dec.Buffered(), br))
+		if err != nil {
 			return err
 		}
+		full := append([]byte{'{'}, rawRest...)
+		items, err := (jsonCodec{}).Parse(full)
+		if err != nil {
+			return err
+		}
+		for _, item := range items {
+			if err := emit(item); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
-	return nil
+
+	return fmt.Errorf("expected JSON array or object, got %T", tok)
 }
 
 func (jsonCodec) Serialize(items []store.Item) ([]byte, error) {
@@ -101,27 +97,25 @@ func (jsonCodec) Serialize(items []store.Item) ([]byte, error) {
 
 // SerializeStream écrit un tableau JSON valide item par item sans matérialiser tout le slice en mémoire.
 func (jsonCodec) SerializeStream(w io.Writer, each func(func(store.Item) error) error) error {
-	if _, err := io.WriteString(w, "[\n"); err != nil {
-		return err
-	}
-
 	var itemBuf bytes.Buffer
 	enc := json.NewEncoder(&itemBuf)
 	enc.SetEscapeHTML(false)
 
 	first := true
 	err := each(func(item store.Item) error {
-		if !first {
+		if first {
+			if _, err := io.WriteString(w, "[\n"); err != nil {
+				return err
+			}
+			first = false
+		} else {
 			if _, err := io.WriteString(w, ",\n"); err != nil {
 				return err
 			}
 		}
-		first = false
 
 		itemBuf.Reset()
-		if _, err := io.WriteString(&itemBuf, "  "); err != nil {
-			return err
-		}
+		itemBuf.WriteString("  ")
 		if err := enc.Encode(item); err != nil {
 			return err
 		}
@@ -133,8 +127,7 @@ func (jsonCodec) SerializeStream(w io.Writer, each func(func(store.Item) error) 
 	}
 
 	if first {
-		// Tableau vide : remplace "[\n" par "[]"
-		_, err := io.WriteString(w, "]")
+		_, err := io.WriteString(w, "[]")
 		return err
 	}
 	_, err = io.WriteString(w, "\n]")

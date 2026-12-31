@@ -530,6 +530,30 @@ func TestSortStream_DefensiveErrors(t *testing.T) {
 	}
 }
 
+func TestSortStream_EqualKeysCoverage(t *testing.T) {
+	const testMem = 512 * 1024 * 1024
+	src := store.NewMemoryStore(testMem)
+	_ = src.Append([]store.Item{
+		{"id": 1, "score": 10.0},
+		{"id": 2, "score": 10.0},
+		{"id": 3, "score": 5.0},
+	})
+	dst := store.NewMemoryStore(testMem)
+
+	err := sortStream(context.Background(), src, dst, map[string]any{
+		"field": "score",
+		"order": "asc",
+	}, StreamOptions{MaxMemory: testMem})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	got, _ := dst.All()
+	if len(got) != 3 || got[1]["id"] != 1 || got[2]["id"] != 2 {
+		t.Errorf("expected stable sort preserving order of equal keys, got: %+v", got)
+	}
+}
+
 func TestSortStream_RemainingBranches(t *testing.T) {
 	ctx := context.Background()
 	streamFn, _ := GetStream("sort")

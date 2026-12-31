@@ -4,10 +4,12 @@ import (
 	"bufio"
 	"bytes"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -117,17 +119,50 @@ func buildScenarioYAML(inputGlob, outputFile, pipelineYAML string) string {
 	return sb.String()
 }
 
+func dirSizeBytes(root string) int64 {
+	var total int64
+	_ = filepath.WalkDir(root, func(_ string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		if info, statErr := d.Info(); statErr == nil {
+			total += info.Size()
+		}
+		return nil
+	})
+	return total
+}
+
+func envWithTempDir(tempDir string) []string {
+	var env []string
+	for _, kv := range os.Environ() {
+		upper := strings.ToUpper(kv)
+		if strings.HasPrefix(upper, "TMP=") || strings.HasPrefix(upper, "TEMP=") || strings.HasPrefix(upper, "TMPDIR=") {
+			continue
+		}
+		env = append(env, kv)
+	}
+	return append(env, "TMP="+tempDir, "TEMP="+tempDir, "TMPDIR="+tempDir)
+}
+
 func runCLIBenchmark(b *testing.B, binPath string, fix datasetFixture, pipe pipelineDef, mem memProfile) {
 	b.Helper()
 	workDir := b.TempDir()
 	cfgPath := filepath.Join(workDir, "pipeline.yaml")
+	childTmpDir := filepath.Join(workDir, "child_tmp")
+	if err := os.MkdirAll(childTmpDir, 0o755); err != nil {
+		b.Fatal(err)
+	}
+	childEnv := envWithTempDir(childTmpDir)
 
 	probe := exec.Command(binPath, "run", "--help")
 	helpOut, _ := probe.CombinedOutput()
 	supportsMaxMem := bytes.Contains(helpOut, []byte("max-memory"))
 
 	var maxRSSBytes int64
+	var maxDiskBytes int64
 	var totalElapsed time.Duration
+	var totalCPUTime time.Duration
 
 	b.SetBytes(fix.totalBytes)
 	b.ResetTimer()
@@ -144,33 +179,64 @@ func runCLIBenchmark(b *testing.B, binPath string, fix datasetFixture, pipe pipe
 		if supportsMaxMem && mem.maxMem != "" {
 			args = append(args, "--max-memory", mem.maxMem)
 		}
+
+		// Goroutine de sondage du pic d'espace disque temporaire (runs MessagePack / spillover)
+		var iterPeakDisk atomic.Int64
+		stopPoll := make(chan struct{})
+		pollDone := make(chan struct{})
+		go func() {
+			defer close(pollDone)
+			ticker := time.NewTicker(25 * time.Millisecond)
+			defer ticker.Stop()
+			for {
+				if sz := dirSizeBytes(childTmpDir); sz > iterPeakDisk.Load() {
+					iterPeakDisk.Store(sz)
+				}
+				select {
+				case <-stopPoll:
+					if sz := dirSizeBytes(childTmpDir); sz > iterPeakDisk.Load() {
+						iterPeakDisk.Store(sz)
+					}
+					return
+				case <-ticker.C:
+				}
+			}
+		}()
 		b.StartTimer()
 
 		iterStart := time.Now()
 		cmd := exec.Command(binPath, args...)
+		cmd.Env = childEnv
 		var stderr bytes.Buffer
 		cmd.Stderr = &stderr
 
 		rss, err := runAndMeasureRSS(cmd)
+		iterElapsed := time.Since(iterStart)
+
+		b.StopTimer()
+		close(stopPoll)
+		<-pollDone
+
 		if err != nil {
-			b.StopTimer()
 			errMsg := stderr.String()
 			status := "UNSUPPORTED"
-			if strings.Contains(errMsg, "memory threshold") ||
-				strings.Contains(errMsg, "out of memory") ||
-				strings.Contains(errMsg, "OOM") ||
-				strings.Contains(errMsg, "seuil mémoire dépassé") {
+			if strings.Contains(errMsg, "memory threshold") || strings.Contains(errMsg, "out of memory") || strings.Contains(errMsg, "OOM") {
 				status = "OOM_LIMIT"
 			}
 			fmt.Printf("BENCH_STATUS\t%s\t%s\n", b.Name(), status)
 			b.Skipf("%s : %v | %s", status, err, strings.TrimSpace(errMsg))
 			return
 		}
-		totalElapsed += time.Since(iterStart)
 
-		b.StopTimer()
+		totalElapsed += iterElapsed
+		if cmd.ProcessState != nil {
+			totalCPUTime += cmd.ProcessState.UserTime() + cmd.ProcessState.SystemTime()
+		}
 		if rss > maxRSSBytes {
 			maxRSSBytes = rss
+		}
+		if peak := iterPeakDisk.Load(); peak > maxDiskBytes {
+			maxDiskBytes = peak
 		}
 		_ = os.Remove(iterOut)
 		b.StartTimer()
@@ -179,9 +245,16 @@ func runCLIBenchmark(b *testing.B, binPath string, fix datasetFixture, pipe pipe
 
 	rowsPerSec := float64(fix.totalRows*b.N) / totalElapsed.Seconds()
 	peakRSSMB := float64(maxRSSBytes) / (1024 * 1024)
+	peakDiskMB := float64(maxDiskBytes) / (1024 * 1024)
+	cpuPct := 0.0
+	if totalElapsed > 0 {
+		cpuPct = (totalCPUTime.Seconds() / totalElapsed.Seconds()) * 100
+	}
 
 	b.ReportMetric(rowsPerSec, "rows/s")
 	b.ReportMetric(peakRSSMB, "rss-MB")
+	b.ReportMetric(peakDiskMB, "disk-MB")
+	b.ReportMetric(cpuPct, "cpu-pct")
 }
 
 func BenchmarkRelease_Matrix(b *testing.B) {
@@ -242,7 +315,6 @@ func BenchmarkRelease_Matrix(b *testing.B) {
 		},
 	}
 
-	// Paliers mémoire : DefaultRAM seul sur 1k-100k, les 4 paliers sur 1M et 4M
 	lightMemProfiles := []memProfile{
 		{label: "DefaultRAM", maxMem: ""},
 	}
