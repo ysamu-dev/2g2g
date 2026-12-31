@@ -2,6 +2,7 @@ version: '3'
 
 vars:
   BINARY_NAME: 2g2g
+  BENCH_DIR: benchmarks
   COVERAGE_DIR: coverage
   DIST_DIR: dist
   LINT_DIR: lint
@@ -69,22 +70,6 @@ tasks:
           task verify:module
         {{end}}
 
-  bench:
-    desc: "Exécute les benchmarks standards (rapides)"
-    cmds:
-      - go test -short -run=^$ -bench=. -benchmem -benchtime=1s ./...
-
-  bench:massive:
-    desc: "Exécute le benchmark de charge massive (2 fichiers = 3 millions d'items)"
-    cmds:
-      - go test -run=^$ -bench=BenchmarkEngine_MassiveFiles -benchmem -benchtime=1x -timeout=10m ./internal/engine/...
-
-  bench:all:
-    desc: "Exécute tous les benchmarks"
-    cmds:
-      - task: bench
-      - task: bench:massive
-
   test:
     desc: "Lance l'ensemble des tests unitaires et d'intégration"
     cmds:
@@ -98,6 +83,62 @@ tasks:
       - go test -count=1 -v -covermode=atomic -coverprofile="{{.COVERAGE_DIR}}/coverage.out" ./...
       - go tool cover -func="{{.COVERAGE_DIR}}/coverage.out"
       - go tool cover -html="{{.COVERAGE_DIR}}/coverage.out" -o "{{.COVERAGE_DIR}}/coverage.html"
+
+  # usage: task bench:release VERBOSE=true
+  # usage: task bench:release RELEASE=v1.0.0 VERBOSE=true
+  bench:release:
+    desc: "Teste un tag"
+    vars:
+      GOOS: '{{.GOOS | default OS}}'
+      EXT: '{{if eq .GOOS "windows"}}.exe{{end}}'
+      RELEASE: '{{.RELEASE | default "v1.4.0"}}'
+      V_FLAG: '{{if eq .VERBOSE "true"}}-v{{end}}'
+      V_FILE: '{{if eq .VERBOSE "true"}}_verbose{{end}}'
+    cmds:
+      - |
+        RESULT_FILE="{{.BENCH_DIR}}/results/{{.RELEASE}}{{.V_FILE}}.txt"
+        rm -f "$RESULT_FILE"
+        BIN_PATH="{{.ROOT_DIR}}/{{.BENCH_DIR}}/releases/2g2g-{{.GOOS}}-amd64-{{.RELEASE}}{{.EXT}}" \
+        go test -count=1 {{.V_FLAG}} -run=^$ -bench=BenchmarkRelease_Matrix -benchtime=2x -timeout=20m ./{{.BENCH_DIR}} > "$RESULT_FILE"
+
+
+  # usage: task bench:releases CURR_VERS=v2.0.0-dev
+  bench:releases:
+    desc: "Compare les performances de v1.0.0 jusqu'à la version courante"
+    vars:
+      GOOS: '{{.GOOS | default OS}}'
+      EXT: '{{if eq .GOOS "windows"}}.exe{{end}}'
+      CURR_VERS: '{{.CURR_VERS | default .VERSION}}'
+      RELEASES: v1.0.0 v1.1.0 v1.2.0 v1.3.0 v1.4.0 {{.CURR_VERS}}
+      V_FLAG: '{{if eq .VERBOSE "true"}}-v{{end}}'
+      SKIP_BUILD: '{{.SKIP_BUILD | default "false"}}'
+    cmds:
+      # 1. Si SKIP_BUILD != true : compile la version courante ET supprime son ancien résultat
+      - |
+        if [ "{{.SKIP_BUILD}}" != "true" ]; then
+          echo "Compilation de {{.CURR_VERS}}..."
+          go build -trimpath -ldflags "{{.LDFLAGS}}" -o ./{{.BENCH_DIR}}/releases/2g2g-{{.GOOS}}-amd64-{{.CURR_VERS}}{{.EXT}} .
+          echo "Suppression des résultats de la version courante..."
+          rm -f "{{.BENCH_DIR}}/results/{{.CURR_VERS}}.txt"
+        else
+          echo "Build ignoré (SKIP_BUILD=true)."
+        fi
+      # 2. Lance la matrice de benchmarks en ignorant les résultats déjà présents
+      - for:
+          var: RELEASES
+        cmd: |
+          RESULT_FILE="{{.BENCH_DIR}}/results/{{.ITEM}}.txt"
+          if [ -f "$RESULT_FILE" ]; then
+            echo "Ignore {{.ITEM}} : $RESULT_FILE existe déjà."
+          else
+            BIN_PATH="{{.ROOT_DIR}}/{{.BENCH_DIR}}/releases/2g2g-{{.GOOS}}-amd64-{{.ITEM}}{{.EXT}}" \
+            go test -count=1 {{.V_FLAG}} -run=^$ -bench=BenchmarkRelease_Matrix -benchtime=2x -timeout=20m ./{{.BENCH_DIR}} > "$RESULT_FILE"
+          fi
+
+  bench:report:
+    desc: "Génère le rapport des benchmarks"
+    cmds:
+      - go run ./scripts/benchmd -html {{.BENCH_DIR}}/reports/report.html {{.BENCH_DIR}}/results/*.txt > {{.BENCH_DIR}}/reports/BENCHMARKS.md
 
   build:
     desc: "Compile le binaire {{.BINARY_NAME}} pour votre OS et CPU actuels"
