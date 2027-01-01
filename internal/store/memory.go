@@ -3,18 +3,18 @@ package store
 import (
 	"fmt"
 	"os"
-	"runtime"
+	"runtime/metrics"
 )
 
-// Item représente un enregistrement pivot générique
-type Item map[string]any
+var heapObjectsMetric = "/memory/classes/heap/objects:bytes"
 
-// Store abstrait le stockage intermédiaire (RAM en V1, TempFileStore MessagePack en V2)
-type Store interface {
-	Append(items []Item) error
-	All() ([]Item, error)
-	Replace(items []Item) error
-	Close() error
+func currentHeapObjectsBytes() uint64 {
+	sample := [1]metrics.Sample{{Name: heapObjectsMetric}}
+	metrics.Read(sample[:])
+	if sample[0].Value.Kind() == metrics.KindUint64 {
+		return sample[0].Value.Uint64()
+	}
+	return 0
 }
 
 type MemoryStore struct {
@@ -31,20 +31,31 @@ func NewMemoryStore(maxMemoryBytes uint64) *MemoryStore {
 	}
 }
 
-// CheckFileMemory applique la formule : HeapAlloc + (S * 5)
+// CheckMemory vérifie si l'allocation estimée fait dépasser le seuil de 70 % sans bloquer le runtime (zéro STW).
+func (s *MemoryStore) CheckMemory(estimatedBytes uint64) error {
+	if s.memoryThreshold == 0 {
+		return nil
+	}
+
+	heapBytes := currentHeapObjectsBytes()
+	if (heapBytes + estimatedBytes) > s.memoryThreshold {
+		return fmt.Errorf("memory threshold exceeded (estimated: %d Mo, threshold: %d Mo)",
+			(heapBytes+estimatedBytes)/(1024*1024), s.memoryThreshold/(1024*1024))
+	}
+	return nil
+}
+
+// CheckFileMemory applique la formule : HeapObjects + (S * 5)
 func (s *MemoryStore) CheckFileMemory(filePath string) error {
 	info, err := os.Stat(filePath)
 	if err != nil {
 		return err
 	}
 
-	var m runtime.MemStats
-	runtime.ReadMemStats(&m)
-
-	estimatedNeed := uint64(info.Size()) * 5
-	if s.memoryThreshold > 0 && (m.HeapAlloc+estimatedNeed) > s.memoryThreshold {
-		return fmt.Errorf("memory threshold exceeded for %s (estimated: %d Mo, threshold: %d Mo)",
-			filePath, (m.HeapAlloc+estimatedNeed)/(1024*1024), s.memoryThreshold/(1024*1024))
+	size := max(info.Size(), 0)
+	estimatedNeed := uint64(size) * 5
+	if err := s.CheckMemory(estimatedNeed); err != nil {
+		return fmt.Errorf("%s: %w", filePath, err)
 	}
 	return nil
 }
@@ -58,9 +69,22 @@ func (s *MemoryStore) All() ([]Item, error) {
 	return s.items, nil
 }
 
+func (s *MemoryStore) Each(fn func(Item) error) error {
+	for _, item := range s.items {
+		if err := fn(item); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (s *MemoryStore) Replace(items []Item) error {
 	s.items = items
 	return nil
+}
+
+func (s *MemoryStore) Len() int {
+	return len(s.items)
 }
 
 func (s *MemoryStore) Close() error {

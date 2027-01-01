@@ -1,0 +1,6 @@
+[
+  { "order_id": "ORD-101", "customer_id": "C-01", "amount": 150.0 },
+  { "order_id": "ORD-102", "customer_id": "C-02", "amount": 80.0 },
+  { "order_id": "ORD-103", "customer_id": "C-01", "amount": 220.0 },
+  { "order_id": "ORD-104", "customer_id": "C-99", "amount": 45.0 }
+]

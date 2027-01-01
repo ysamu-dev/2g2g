@@ -4,32 +4,29 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/ysamu-dev/2g2g/internal/store"
+	"github.com/ysamu-dev/2g2g/v2/internal/store"
 )
 
 func init() {
-	Register("pick", pickItems)
+	RegisterRow("pick", compilePick)
 }
 
-// pickItems ne conserve que la liste des champs demandés ('fields') pour chaque élément.
-func pickItems(_ context.Context, items []store.Item, params map[string]any) ([]store.Item, error) {
+// compilePick valide la liste des champs à conserver ('fields') et retourne une RowFunc streaming O(1).
+func compilePick(params map[string]any) (RowFunc, error) {
 	fields, err := extractStringSlice(params, "fields")
 	if err != nil {
 		return nil, fmt.Errorf("pick action error: %w", err)
 	}
 
-	out := make([]store.Item, len(items))
-	for i, item := range items {
+	return func(_ context.Context, item store.Item) ([]store.Item, error) {
 		picked := make(store.Item, len(fields))
 		for _, field := range fields {
 			if val, exists := item[field]; exists {
 				picked[field] = val
 			}
 		}
-		out[i] = picked
-	}
-
-	return out, nil
+		return []store.Item{picked}, nil
+	}, nil
 }
 
 // extractStringSlice extrait et valide un paramètre de type liste de chaînes non vide.

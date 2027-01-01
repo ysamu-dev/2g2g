@@ -7,7 +7,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/ysamu-dev/2g2g/internal/template"
+	"github.com/ysamu-dev/2g2g/v2/internal/template"
 
 	"github.com/bmatcuk/doublestar/v4"
 	"github.com/santhosh-tekuri/jsonschema/v6"

@@ -1,0 +1,6 @@
+{"event_id": "EVT-1001", "customer_email": "alice.martin@example.com", "status": "completed", "amount": 120.50, "priority": 2, "region": "EU-WEST", "internal_token": "tok_991"}
+{"event_id": "EVT-1002", "customer_email": "bob.dupont@example.com", "status": "pending", "amount": 350.00, "priority": 1, "region": "EU-WEST", "internal_token": "tok_992"}
+{"event_id": "EVT-1003", "customer_email": "claire.bernard@example.com", "status": "completed", "amount": 15.00, "priority": 3, "region": "US-EAST", "internal_token": "tok_993"}
+{"event_id": "EVT-1004", "customer_email": "david.moreau@example.com", "status": "completed", "amount": 499.90, "priority": 1, "region": "EU-CENTRAL", "internal_token": "tok_994"}
+{"event_id": "EVT-1005", "customer_email": "emma.laurent@example.com", "status": "cancelled", "amount": 89.00, "priority": 2, "region": "AP-SOUTH", "internal_token": "tok_995"}
+{"event_id": "EVT-1006", "customer_email": "lucas.simon@example.com", "status": "completed", "amount": 75.00, "priority": 1, "region": "EU-WEST", "internal_token": "tok_996"}

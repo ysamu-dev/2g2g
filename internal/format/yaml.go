@@ -1,7 +1,7 @@
 package format
 
 import (
-	"github.com/ysamu-dev/2g2g/internal/store"
+	"github.com/ysamu-dev/2g2g/v2/internal/store"
 
 	"gopkg.in/yaml.v3"
 )

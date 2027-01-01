@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/ysamu-dev/2g2g/internal/config"
+	"github.com/ysamu-dev/2g2g/v2/internal/config"
 
 	"github.com/spf13/cobra"
 )

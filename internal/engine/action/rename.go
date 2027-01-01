@@ -4,22 +4,21 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/ysamu-dev/2g2g/internal/store"
+	"github.com/ysamu-dev/2g2g/v2/internal/store"
 )
 
 func init() {
-	Register("rename", renameItems)
+	RegisterRow("rename", compileRename)
 }
 
-// renameItems renomme les clés d'un élément selon la table de correspondance 'mapping' (ancien -> nouveau).
-func renameItems(_ context.Context, items []store.Item, params map[string]any) ([]store.Item, error) {
+// compileRename valide la table de correspondance 'mapping' (ancien -> nouveau) et retourne une RowFunc streaming O(1).
+func compileRename(params map[string]any) (RowFunc, error) {
 	mapping, err := extractStringMap(params, "mapping")
 	if err != nil {
 		return nil, fmt.Errorf("rename action error: %w", err)
 	}
 
-	out := make([]store.Item, len(items))
-	for i, item := range items {
+	return func(_ context.Context, item store.Item) ([]store.Item, error) {
 		renamed := make(store.Item, len(item))
 		for k, v := range item {
 			if newKey, found := mapping[k]; found {
@@ -28,10 +27,8 @@ func renameItems(_ context.Context, items []store.Item, params map[string]any) (
 				renamed[k] = v
 			}
 		}
-		out[i] = renamed
-	}
-
-	return out, nil
+		return []store.Item{renamed}, nil
+	}, nil
 }
 
 // extractStringMap extrait et valide une map[string]string non vide depuis les paramètres.

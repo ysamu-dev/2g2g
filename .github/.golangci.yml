@@ -1,0 +1,40 @@
+version: "2"
+
+linters:
+  enable:
+    - errcheck
+    - govet
+    - ineffassign
+    - staticcheck
+    - unused
+    - gosec
+
+  settings:
+    errcheck:
+      exclude-functions:
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
+        - (io.Writer).Write
+        - (*os.File).Write
+    gosec:
+      excludes:
+        - G304 # Autorise l'ouverture de fichiers dynamiques (normal dans une CLI)
+        - G104 # Évite le doublon avec errcheck sur os.Stdout.Write
+
+  exclusions:
+    rules:
+      # Ignore errcheck dans les fichiers de test
+      - path: _test\.go
+        linters:
+          - errcheck
+
+      # Ignore les alertes gosec bruitées dans les fichiers de test
+      - path: _test\.go
+        linters:
+          - gosec
+        text: "G115|G204|G301|G306|G702"
+
+formatters:
+  enable:
+    - gofmt

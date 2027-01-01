@@ -3,11 +3,12 @@ package format
 import (
 	"bufio"
 	"bytes"
-	"encoding/json"
 	"fmt"
-	"strings"
+	"io"
 
-	"github.com/ysamu-dev/2g2g/internal/store"
+	"github.com/ysamu-dev/2g2g/v2/internal/store"
+
+	"github.com/goccy/go-json"
 )
 
 type jsonlCodec struct{}
@@ -16,46 +17,79 @@ func init() {
 	Register(jsonlCodec{}, ".jsonl", ".ndjson")
 }
 
-// Parse lit un flux JSON Lines (un objet JSON par ligne) et le convertit en items pivot.
 func (jsonlCodec) Parse(raw []byte) ([]store.Item, error) {
-	items := make([]store.Item, 0)
-	scanner := bufio.NewScanner(bytes.NewReader(raw))
+	estLines := max(bytes.Count(raw, []byte{'\n'}), 16)
+	items := make([]store.Item, 0, estLines)
+
+	err := (jsonlCodec{}).ParseStream(bytes.NewReader(raw), func(item store.Item) error {
+		items = append(items, item)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+// ParseStream lit un flux JSON Lines ligne par ligne sans charger tout le fichier en mémoire.
+func (jsonlCodec) ParseStream(r io.Reader, emit func(store.Item) error) error {
+	scanner := bufio.NewScanner(r)
 
 	lineNum := 0
 	for scanner.Scan() {
 		lineNum++
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" {
+		line := bytes.TrimSpace(scanner.Bytes())
+		if len(line) == 0 {
 			continue
 		}
 
 		var obj map[string]any
-		if err := json.Unmarshal([]byte(line), &obj); err != nil {
-			return nil, fmt.Errorf("invalid JSONL at line %d: %w", lineNum, err)
+		if err := json.Unmarshal(line, &obj); err != nil {
+			return fmt.Errorf("invalid JSONL at line %d: %w", lineNum, err)
 		}
 		if obj == nil {
-			return nil, fmt.Errorf("invalid JSONL at line %d: expected JSON object, got null", lineNum)
+			return fmt.Errorf("invalid JSONL at line %d: expected JSON object, got null", lineNum)
 		}
-		items = append(items, store.Item(obj))
+		if err := emit(store.Item(obj)); err != nil {
+			return err
+		}
 	}
 
 	if err := scanner.Err(); err != nil {
-		return nil, fmt.Errorf("JSONL scan error: %w", err)
+		return fmt.Errorf("JSONL scan error: %w", err)
 	}
-
-	return items, nil
+	return nil
 }
 
-// Serialize encode chaque item sous forme d'une ligne JSON compacte terminée par '\n'.
 func (jsonlCodec) Serialize(items []store.Item) ([]byte, error) {
 	var buf bytes.Buffer
-	for i, item := range items {
-		lineBytes, err := json.Marshal(item)
-		if err != nil {
-			return nil, fmt.Errorf("JSONL encoding error at item %d: %w", i, err)
+	buf.Grow(len(items) * 128)
+
+	err := (jsonlCodec{}).SerializeStream(&buf, func(yield func(store.Item) error) error {
+		for _, item := range items {
+			if err := yield(item); err != nil {
+				return err
+			}
 		}
-		buf.Write(lineBytes)
-		buf.WriteByte('\n')
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	return buf.Bytes(), nil
+}
+
+// SerializeStream encode chaque item en streaming sur w sans échappement HTML.
+func (jsonlCodec) SerializeStream(w io.Writer, each func(func(store.Item) error) error) error {
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false)
+
+	written := 0
+	return each(func(item store.Item) error {
+		if err := enc.Encode(item); err != nil {
+			return fmt.Errorf("JSONL encoding error at item %d: %w", written, err)
+		}
+		written++
+		return nil
+	})
 }

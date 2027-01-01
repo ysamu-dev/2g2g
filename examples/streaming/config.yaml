@@ -1,0 +1,50 @@
+# yaml-language-server: $schema=../../internal/config/schema.json
+# Exemple v2.0.0 : Exécution en streaming O(1) et tri externe par fusion K-Way
+#
+# Test rapide en mode normal :
+#   2g2g run examples/streaming/config.yaml --dry-run -v
+#
+# Test avec débordement disque forcé (budget RAM minimal de 1 Mo) :
+#   2g2g run examples/streaming/config.yaml --max-memory 1 --dry-run -v
+
+on_error: "strict"
+
+from:
+  files:
+    - "examples/streaming/data/events_*.jsonl"
+    - "examples/streaming/data/events_*.csv"
+  delimiter: ";"
+
+to:
+  file: "examples/streaming/output/processed_events.jsonl"
+  aggregate: "append"
+  pipeline:
+    # --- BLOC 1 : Exécuté en UNE SEULE PASSE STREAMING O(1) (RowFunc fusionnées) ---
+    - action: coerce
+      params:
+        fields:
+          amount: "float"
+          priority: "int"
+
+    - action: filter
+      params:
+        condition: "status == 'completed' && amount >= 20.0"
+
+    - action: compute
+      params:
+        field: "amount_ttc"
+        expression: "round(amount * 1.2)"
+
+    - action: mask
+      params:
+        fields: ["customer_email"]
+        keep_last: 10
+
+    - action: pick
+      params:
+        fields: ["event_id", "customer_email", "amount_ttc", "priority", "region"]
+
+    # --- BLOC 2 : Tri externe par fusion K-Way (External Merge Sort via MessagePack + Min-Heap) ---
+    - action: sort
+      params:
+        by: ["priority:asc", "amount_ttc:desc"]

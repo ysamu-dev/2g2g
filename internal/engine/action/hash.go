@@ -2,6 +2,7 @@ package action
 
 import (
 	"context"
+	// #nosec G505 -- SHA1 supporté volontairement comme fonction de hachage générique
 	"crypto/sha1"
 	"crypto/sha256"
 	"crypto/sha512"
@@ -11,15 +12,15 @@ import (
 	"maps"
 	"strings"
 
-	"github.com/ysamu-dev/2g2g/internal/store"
+	"github.com/ysamu-dev/2g2g/v2/internal/store"
 )
 
 func init() {
-	Register("hash", hashItems)
+	RegisterRow("hash", compileHash)
 }
 
-// hashItems remplace la valeur des champs spécifiés ('fields') par leur empreinte hexadécimale ('sha256', 'sha512', 'sha1').
-func hashItems(_ context.Context, items []store.Item, params map[string]any) ([]store.Item, error) {
+// compileHash valide l'algorithme et le sel une seule fois, puis retourne une RowFunc streaming.
+func compileHash(params map[string]any) (RowFunc, error) {
 	fields, err := extractStringSlice(params, "fields")
 	if err != nil {
 		return nil, fmt.Errorf("hash action error: %w", err)
@@ -34,7 +35,8 @@ func hashItems(_ context.Context, items []store.Item, params map[string]any) ([]
 		algo = strings.ToLower(strings.TrimSpace(algoStr))
 	}
 
-	if _, err := newHasher(algo); err != nil {
+	h, err := newHasher(algo)
+	if err != nil {
 		return nil, fmt.Errorf("hash action error: %w", err)
 	}
 
@@ -47,8 +49,9 @@ func hashItems(_ context.Context, items []store.Item, params map[string]any) ([]
 		salt = saltStr
 	}
 
-	out := make([]store.Item, len(items))
-	for i, item := range items {
+	saltBytes := []byte(salt)
+
+	return func(_ context.Context, item store.Item) ([]store.Item, error) {
 		hashed := maps.Clone(item)
 		if hashed == nil {
 			hashed = make(store.Item)
@@ -60,18 +63,16 @@ func hashItems(_ context.Context, items []store.Item, params map[string]any) ([]
 				continue
 			}
 
-			h, _ := newHasher(algo)
-			if salt != "" {
-				h.Write([]byte(salt))
+			h.Reset()
+			if len(saltBytes) > 0 {
+				h.Write(saltBytes)
 			}
-			h.Write([]byte(fmt.Sprintf("%v", val)))
+			fmt.Fprintf(h, "%v", val)
 			hashed[field] = hex.EncodeToString(h.Sum(nil))
 		}
 
-		out[i] = hashed
-	}
-
-	return out, nil
+		return []store.Item{hashed}, nil
+	}, nil
 }
 
 // newHasher instancie la fonction de hachage cryptographique demandée.
@@ -82,6 +83,7 @@ func newHasher(algo string) (hash.Hash, error) {
 	case "sha512":
 		return sha512.New(), nil
 	case "sha1":
+		// #nosec G401 -- SHA1 autorisé pour le hachage de données non sensibles
 		return sha1.New(), nil
 	default:
 		return nil, fmt.Errorf("unsupported algorithm %q: must be 'sha256', 'sha512', or 'sha1'", algo)
