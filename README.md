@@ -119,7 +119,7 @@ Le fichier de configuration supporte l'injection dynamique des variables d'envir
 
 ### Formats de fichiers supportés nativement
 En entrée (`from`) comme en sortie (`to.file`), **2g2g** détecte automatiquement le codec selon l'extension :
-**`.json`**, **`.yaml`**, **`.yml`**, **`.jsonl`**, **`.ndjson`**, **`.csv`**, **`.tsv`**, **`.toml`**, **`.xml`**, **`.ini`**.
+**`.json`** *(streaming)*, **`.jsonl`** / **`.ndjson`** *(streaming)*, **`.yaml`**, **`.yml`**, **`.csv`**, **`.tsv`**, **`.toml`**, **`.xml`**, **`.ini`**.
 
 ### Structure générale
 
@@ -248,12 +248,15 @@ Chaque plugin reçoit un objet JSON sur son entrée standard Extism et renvoie l
 
 ## ⚡ Gestion mémoire et performance
 
-Pour éviter tout dépassement mémoire (OOM Kill) tout en gardant la rapidité de la RAM :
+Conçu pour traiter aussi bien quelques kilo-octets que des millions d'enregistrements sous contrainte mémoire stricte :
 
-* **Contrôle préventif (5×) :** Avant de lire chaque source de taille `S`, le moteur vérifie que `HeapAlloc + (S * 5)` reste sous **70 %** du plafond `--max-memory` (256 Mo par défaut).
-* **Stockage hybride (`HybridStore`) :** Le traitement démarre en RAM (`MemoryStore`) et bascule automatiquement sur disque en streaming binaire **MessagePack** (`TempFileStore`) dès que le seuil est franchi, avec nettoyage garanti en fin d'exécution.
-* **Pipeline fusionné en streaming (`O(1)`) :** Les actions unitaires consécutives (`filter`, `compute`, `mask`, `hash`, `pick`, `omit`, `rename`, `fill`, `coerce`, `flatten`, `unwind`) sont compilées une seule fois et exécutées en **une seule passe streaming** élément par élément, sans matérialiser toute la collection en RAM (avec arrêt anticipé dès que `--limit` est atteint).
-* **Tri externe par fusion K-Way (`sort`) :** Lorsque le volume à trier dépasse le budget mémoire, `sort` partitionne automatiquement les données en lots triés sur disque (`.msgpack`) puis les fusionne en streaming via un tas binaire (`container/heap`).
+* **Streaming `O(1)` de bout en bout :** Les codecs **`.json`** et **`.jsonl` / `.ndjson`** (propulsés par `goccy/go-json`) décodent et sérialisent les enregistrements au fil de l'eau (`ParseStream` / `SerializeStream`) sans matérialiser le fichier complet en mémoire. Les actions unitaires consécutives (`filter`, `compute`, `mask`, `hash`, `pick`, `omit`, `rename`, `fill`, `coerce`, `flatten`, `unwind`) sont fusionnées dès l'ingestion pour un flux continu à empreinte RAM constante (`0 Mo` d'espace disque temporaire requis) et arrêt anticipé dès que `--limit` est atteint.
+* **Pilotage mémoire & Stockage hybride (`HybridStore`) :** Le runtime Go est borné via `debug.SetMemoryLimit` et surveillé sans pause bloquante (`runtime/metrics`). Pour les opérations globales (comme `sort` ou `dedup`), le traitement démarre en RAM (`MemoryStore`) et bascule automatiquement sur disque en streaming binaire **MessagePack** (`TempFileStore`) au-delà de **70 %** du budget `--max-memory` (256 Mo par défaut), avec nettoyage garanti en fin d'exécution.
+* **Tri externe par fusion K-Way (`sort`) :** Les clés de tri sont pré-calculées en `O(N)` et triées sans réflexion (`slices.SortStableFunc`). Lorsque le volume dépasse le budget mémoire, `sort` partitionne les données en runs triés sur disque (`.msgpack`) puis les fusionne en streaming via un tas binaire (`container/heap`).
+
+### 📊 Rapport de performance (`v1.x` → `v2.0.0`)
+
+Voir le [rapport](https://github.com/ysamu-dev/2g2g/benchmarks/reports/report.html)
 
 ---
 
@@ -264,9 +267,9 @@ Pour éviter tout dépassement mémoire (OOM Kill) tout en gardant la rapidité 
 * [x] **Templating de sortie (`v1.2.0`) :** Rendu personnalisé via fichier ou chaîne inline (`to.template` et `--to-template`), option `--limit`, syntaxe simplifiée par élément (`text/template` + fonctions Sprig sécurisées) et support global `{{ range . }}`.
 * [x] **Actions natives avancées & Formats étendus (`v1.3.0`) :** Boîte à outils déclarative étendue incluant le tri multi-colonnes (`sort` avec `by`), la manipulation de schéma (`pick`, `omit`, `rename`, `fill`), l'enrichissement croisé (`lookup`), la confidentialité RGPD (`mask`, `hash`), le typage et la restructuration (`coerce`, `flatten`, `unwind`), l'agrégation (`summarize`), les délimiteurs CSV personnalisés (`from.delimiter` / `to.delimiter`) et le support natif `.tsv` et `.ini`.
 * [x] **Documentation CLI interactive (`v1.4.0`) :** Enrichissement de `2g2g list` avec inspection détaillée à 2 niveaux (`2g2g list actions <nom>`, `2g2g list formats <ext>`, `2g2g list expressions <sujet>`), tableaux de paramètres, cas d'usage multiples et auto-complétion shell dynamique.
-* [x] **Scalabilité Disque, Streaming & Benchmarks (`v2.0.0`) :** Stockage hybride `HybridStore` avec débordement disque en streaming binaire **MessagePack** (`TempFileStore`) au-delà de 70 % du budget RAM, exécution fusionnée en streaming `O(1)` des actions unitaires (`RowFunc`), tri externe par fusion K-Way (`External Merge Sort`) et suite de benchmarks (`testing.B`).
-* [ ] **Observabilité & Inspection (`v2.1.0`) :** Commande `2g2g inspect <fichier.msgpack>` pour décoder en streaming les fichiers temporaires vers du JSONL lisible et option `--keep-temp` sur `run`.
-* [ ] **Résilience & Journal des rejets (`v2.2.0`) :** Support de `dead_letter_file` pour enregistrer en streaming `.jsonl` les enregistrements et fichiers en échec lors d'une exécution en mode `on_error: "tolerant"`.
+* [x] **Scalabilité Disque, Streaming `O(1)` & Benchmarks (`v2.0.0`) :** Streaming bout-en-bout (`ParseStream` / `SerializeStream` sur `.json` et `.jsonl` via `goccy/go-json`), fusion des actions unitaires (`RowFunc`) dès l'ingestion, stockage hybride `HybridStore` (**MessagePack**) sans pause STW (`runtime/metrics` + `debug.SetMemoryLimit`), tri externe par fusion K-Way optimisé (`slices.SortStableFunc`) et harnais de benchmarks multi-releases avec rapport HTML.
+* [ ] **Streaming étendu & Observabilité (`v2.1.0`) :** Support du streaming `O(1)` (`StreamParser` / `StreamSerializer`) pour les formats tabulaires et volumineux **`.csv`**, **`.tsv`** (y compris avec délimiteur personnalisé) et **`.xml`**, commande `2g2g inspect <fichier.msgpack>` pour décoder en streaming les fichiers temporaires vers du JSONL lisible et option `--keep-temp` sur `run`.
+* [ ] **Support Excel `.xlsx` & Résilience (`v2.2.0`) :** Codec natif **`.xlsx`** (lecture en streaming et export vers `.csv`/`.json`/`.jsonl`, ainsi que génération de classeurs Excel en sortie) via pilote 100 % pur Go, et support de `dead_letter_file` pour enregistrer en streaming `.jsonl` les enregistrements et fichiers en échec en mode `on_error: "tolerant"`.
 * [ ] **Agrégations avancées (`v2.3.0`) :** Stratégies de fusion `merge` et `upsert` sur `to.aggregate` compatibles avec le stockage hybride mémoire/disque.
 * [ ] **DRAFT - Connecteurs Bases de Données SQL (`v3.0.0`) :** Extraction par requêtes (`SELECT`) dans `from` et chargement (`insert`, `upsert`, `replace`) dans `to` via des pilotes 100 % pur Go sans CGO (**PostgreSQL**, **MySQL/MariaDB**, **SQLite**).
 
