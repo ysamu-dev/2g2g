@@ -7,8 +7,8 @@ vars:
   DIST_DIR: dist
   LINT_DIR: lint
   MODULE_PATH: github.com/ysamu-dev/2g2g/v2
-  CURR_RELEASE: '{{.CURR_RELEASE | default "v2.0.0-dev"}}'
-  RELEASES: v1.0.0 v1.1.0 v1.2.0 v1.3.0 v1.4.0 {{.CURR_RELEASE}}
+  CURR_RELEASE: '{{.CURR_RELEASE | default "v2.1.0-dev"}}'
+  RELEASES: v1.0.0 v1.1.0 v1.2.0 v1.3.0 v1.4.0 v2.0.0 {{.CURR_RELEASE}}
   VERSION:
     sh: git describe --tags --always --dirty 2>/dev/null || echo "v1.0.0"
   #    sh: git describe --tags 2>/dev/null || echo "v1.0.0"
