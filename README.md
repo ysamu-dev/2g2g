@@ -256,7 +256,7 @@ Conçu pour traiter aussi bien quelques kilo-octets que des millions d'enregistr
 
 ### 📊 Rapport de performance (`v1.x` → `v2.0.0`)
 
-Voir le [rapport](benchmarks/reports/report.html)
+Voir le [rapport](benchmarks/reports/BENCHMARKS.md)
 
 ---
 
