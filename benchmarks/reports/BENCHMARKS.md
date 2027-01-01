@@ -56,3 +56,23 @@
 | **`Release_Matrix/FewLargeFiles/4M/3_Stream_DefaultRAM`** | — | 💥 Limite RAM | 💥 Limite RAM | 💥 Limite RAM | 💥 Limite RAM | 5.79 s | 🚀 **Débloqué en v2** | 🚀 **Débloqué en v2** | 🚀 **Débloqué en v2** | 0 Mo | ⚡ Mono-cœur optimal |
 | **`Release_Matrix/FewLargeFiles/4M/3_Stream_MidRAM_2GB`** | — | 💥 Limite RAM | 💥 Limite RAM | 💥 Limite RAM | 💥 Limite RAM | 5.76 s | 🚀 **Débloqué en v2** | 🚀 **Débloqué en v2** | 🚀 **Débloqué en v2** | 0 Mo | ⚡ Mono-cœur optimal |
 | **`Release_Matrix/FewLargeFiles/4M/3_Stream_FullRAM_10GB`** | — | 14.03 s | 13.57 s | 13.58 s | 13.75 s | 5.86 s | 🟢 **-58.3%** | 🟢 **+139.5%** | 🟢 **-99.5%** | 0 Mo | ⚡ Mono-cœur optimal |
+| **`Engine_ManySmallFiles`** | — | — | — | — | — | 1.30 s | *N/A* | *N/A* | *N/A* | — | — |
+| **`Engine_FewLargeFiles/InMemory_256MB`** | — | — | — | — | — | 136.13 ms | *N/A* | *N/A* | *N/A* | — | — |
+| **`Engine_FewLargeFiles/SpillToDisk_15MB`** | — | — | — | — | — | 376.07 ms | *N/A* | *N/A* | *N/A* | — | — |
+| **`Engine_MassiveFiles`** | — | — | — | — | — | 16.59 s | *N/A* | *N/A* | *N/A* | — | — |
+| **`Store_Append/MemoryStore/1000`** | — | — | — | — | — | 1.78 µs | *N/A* | *N/A* | *N/A* | — | — |
+| **`Store_Append/TempFileStore/1000`** | — | — | — | — | — | 1.28 ms | *N/A* | *N/A* | *N/A* | — | — |
+| **`Store_Append/MemoryStore/10000`** | — | — | — | — | — | 14.89 µs | *N/A* | *N/A* | *N/A* | — | — |
+| **`Store_Append/TempFileStore/10000`** | — | — | — | — | — | 7.45 ms | *N/A* | *N/A* | *N/A* | — | — |
+| **`Store_Append/MemoryStore/50000`** | — | — | — | — | — | 56.24 µs | *N/A* | *N/A* | *N/A* | — | — |
+| **`Store_Append/TempFileStore/50000`** | — | — | — | — | — | 34.66 ms | *N/A* | *N/A* | *N/A* | — | — |
+| **`Store_Each/MemoryStore/1000`** | — | — | — | — | — | 246 ns | *N/A* | *N/A* | *N/A* | — | — |
+| **`Store_Each/TempFileStore/1000`** | — | — | — | — | — | 1.45 ms | *N/A* | *N/A* | *N/A* | — | — |
+| **`Store_Each/MemoryStore/10000`** | — | — | — | — | — | 2.42 µs | *N/A* | *N/A* | *N/A* | — | — |
+| **`Store_Each/TempFileStore/10000`** | — | — | — | — | — | 13.76 ms | *N/A* | *N/A* | *N/A* | — | — |
+| **`Store_Each/MemoryStore/50000`** | — | — | — | — | — | 12.05 µs | *N/A* | *N/A* | *N/A* | — | — |
+| **`Store_Each/TempFileStore/50000`** | — | — | — | — | — | 65.93 ms | *N/A* | *N/A* | *N/A* | — | — |
+| **`Store_All/TempFileStore/1000`** | — | — | — | — | — | 1.59 ms | *N/A* | *N/A* | *N/A* | — | — |
+| **`Store_All/TempFileStore/10000`** | — | — | — | — | — | 13.80 ms | *N/A* | *N/A* | *N/A* | — | — |
+| **`HybridStore_Spillover/Items_5000`** | — | — | — | — | — | 4.81 ms | *N/A* | *N/A* | *N/A* | — | — |
+| **`HybridStore_Spillover/Items_25000`** | — | — | — | — | — | 19.76 ms | *N/A* | *N/A* | *N/A* | — | — |

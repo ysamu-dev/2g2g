@@ -58,3 +58,46 @@ BenchmarkRelease_Matrix/FewLargeFiles/4M/3_Stream_MidRAM_2GB-16             	   
 BenchmarkRelease_Matrix/FewLargeFiles/4M/3_Stream_FullRAM_10GB-16           	       2	5857220100 ns/op	  77.13 MB/s	       123.8 cpu-pct	         0 disk-MB	    682898 rows/s	        20.39 rss-MB
 PASS
 ok  	github.com/ysamu-dev/2g2g/v2/benchmarks	734.506s
+
+PASS
+ok  	github.com/ysamu-dev/2g2g/v2/internal/config	1.173s
+goos: windows
+goarch: amd64
+pkg: github.com/ysamu-dev/2g2g/v2/internal/engine
+cpu: 11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz
+BenchmarkEngine_ManySmallFiles-16    	       1	1296781800 ns/op	34801032 B/op	  189178 allocs/op
+BenchmarkEngine_FewLargeFiles/InMemory_256MB-16         	       8	 136133550 ns/op	56681640 B/op	 1839920 allocs/op
+BenchmarkEngine_FewLargeFiles/SpillToDisk_15MB-16       	       3	 376074700 ns/op	112770474 B/op	 4000410 allocs/op
+BenchmarkEngine_MassiveFiles-16                         	       1	16594987000 ns/op	5539375360 B/op	200000146 allocs/op
+PASS
+ok  	github.com/ysamu-dev/2g2g/v2/internal/engine	23.524s
+PASS
+ok  	github.com/ysamu-dev/2g2g/v2/internal/engine/action	0.074s
+PASS
+ok  	github.com/ysamu-dev/2g2g/v2/internal/format	0.342s
+goos: windows
+goarch: amd64
+pkg: github.com/ysamu-dev/2g2g/v2/internal/store
+cpu: 11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz
+BenchmarkStore_Append/MemoryStore/1000-16         	  705168	      1776 ns/op	    8192 B/op	       1 allocs/op
+BenchmarkStore_Append/TempFileStore/1000-16       	    1002	   1283552 ns/op	   66694 B/op	      12 allocs/op
+BenchmarkStore_Append/MemoryStore/10000-16        	   73431	     14892 ns/op	   81920 B/op	       1 allocs/op
+BenchmarkStore_Append/TempFileStore/10000-16      	     158	   7447144 ns/op	   66666 B/op	      12 allocs/op
+BenchmarkStore_Append/MemoryStore/50000-16        	   21410	     56237 ns/op	  401408 B/op	       1 allocs/op
+BenchmarkStore_Append/TempFileStore/50000-16      	      32	  34659478 ns/op	   66721 B/op	      12 allocs/op
+BenchmarkStore_Each/MemoryStore/1000-16           	 4876357	       246.0 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStore_Each/TempFileStore/1000-16         	     828	   1448639 ns/op	 1076862 B/op	   32739 allocs/op
+BenchmarkStore_Each/MemoryStore/10000-16          	  479115	      2418 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStore_Each/TempFileStore/10000-16        	      73	  13756208 ns/op	10180580 B/op	  329651 allocs/op
+BenchmarkStore_Each/MemoryStore/50000-16          	   99380	     12047 ns/op	       0 B/op	       0 allocs/op
+BenchmarkStore_Each/TempFileStore/50000-16        	      18	  65932339 ns/op	50631257 B/op	 1649252 allocs/op
+BenchmarkStore_All/TempFileStore/1000-16          	     818	   1594921 ns/op	 1085051 B/op	   32740 allocs/op
+BenchmarkStore_All/TempFileStore/10000-16         	      86	  13798866 ns/op	10260842 B/op	  329651 allocs/op
+BenchmarkHybridStore_Spillover/Items_5000-16      	     256	   4806654 ns/op	   69117 B/op	      18 allocs/op
+BenchmarkHybridStore_Spillover/Items_25000-16     	      58	  19764447 ns/op	   69144 B/op	      18 allocs/op
+PASS
+ok  	github.com/ysamu-dev/2g2g/v2/internal/store	24.491s
+PASS
+ok  	github.com/ysamu-dev/2g2g/v2/internal/template	0.237s
+PASS
+ok  	github.com/ysamu-dev/2g2g/v2/internal/wasm	0.059s

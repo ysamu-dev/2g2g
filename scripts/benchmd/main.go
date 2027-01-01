@@ -32,6 +32,7 @@ type benchEntry struct {
 	Name      string                 `json:"name"`
 	FullName  string                 `json:"full_name"`
 	IsMassive bool                   `json:"is_massive"`
+	IsMicro   bool                   `json:"is_micro"`
 	Values    map[string]metricValue `json:"values"`
 }
 
@@ -392,10 +393,24 @@ func printMarkdown(w io.Writer, versions []string, entries []benchEntry) {
 	}
 }
 
+func isMicroBenchmark(name string) bool {
+	return !strings.HasPrefix(name, "BenchmarkRelease_Matrix")
+}
+
 func isHeavyBenchmark(name string) bool {
 	return strings.Contains(name, "Massive") ||
 		strings.Contains(name, "/1M/") ||
 		strings.Contains(name, "/4M/")
+}
+
+func benchCategoryRank(e *benchEntry) int {
+	if e.IsMicro {
+		return 2
+	}
+	if e.IsMassive {
+		return 1
+	}
+	return 0
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
@@ -433,6 +448,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 					Name:      shortName,
 					FullName:  fullName,
 					IsMassive: isHeavyBenchmark(fullName),
+					IsMicro:   isMicroBenchmark(fullName),
 					Values:    make(map[string]metricValue),
 				}
 			}
@@ -441,7 +457,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 
 	sort.SliceStable(globalOrder, func(i, j int) bool {
-		return !allMetrics[globalOrder[i]].IsMassive && allMetrics[globalOrder[j]].IsMassive
+		return benchCategoryRank(allMetrics[globalOrder[i]]) < benchCategoryRank(allMetrics[globalOrder[j]])
 	})
 
 	var entries []benchEntry
@@ -635,13 +651,13 @@ const htmlReportTemplate = `<!DOCTYPE html>
       </div>
     </header>
 
-    <div class="toolbar">
+        <div class="toolbar" style="margin-bottom: 0.75rem;">
       <div class="tabs" id="categoryTabs">
-        <button class="tab-btn active" data-cat="fast">⚡ Petits & Moyens volumes (1k–100k)</button>
-        <button class="tab-btn" data-cat="massive">🐘 Gros volumes & Stress (1M–4M)</button>
-        <button class="tab-btn" data-cat="all">📊 Tous</button>
+        <button class="tab-btn active" data-cat="fast">⚡ CLI — Petits & Moyens (1k–100k)</button>
+        <button class="tab-btn" data-cat="massive">🐘 CLI — Gros volumes & Stress (1M–4M)</button>
+        <button class="tab-btn" data-cat="all_cli">📊 CLI — Tous</button>
       </div>
-      <div class="controls">
+      <div class="controls" id="topoControlBox">
         <label for="topoSelect">Topologie :</label>
         <select id="topoSelect">
           <option value="all">Toutes topologies</option>
@@ -650,12 +666,15 @@ const htmlReportTemplate = `<!DOCTYPE html>
         </select>
       </div>
     </div>
+    <div class="tabs" style="margin-bottom: 1.5rem;">
+      <button class="tab-btn" data-cat="micro">🔬 Micro-benchmarks internes (Engine & Store)</button>
+    </div>
 
     <div class="kpi-grid" id="kpiGrid"></div>
 
     <div class="charts-grid">
       <div class="card">
-        <div class="card-header"><h2>🚀 Débit de traitement — lignes / sec (plus haut = meilleur)</h2></div>
+        <div class="card-header"><h2 id="primaryChartTitle">🚀 Débit de traitement — lignes / sec (plus haut = meilleur)</h2></div>
         <canvas id="throughputChart"></canvas>
       </div>
       <div class="card">
@@ -663,10 +682,10 @@ const htmlReportTemplate = `<!DOCTYPE html>
         <canvas id="timeChart"></canvas>
       </div>
       <div class="card">
-        <div class="card-header"><h2>🧠 Pic mémoire RAM OS / Allouée (plus bas = meilleur)</h2></div>
+        <div class="card-header"><h2 id="memChartTitle">🧠 Pic mémoire RAM OS / Allouée (plus bas = meilleur)</h2></div>
         <canvas id="memChart"></canvas>
       </div>
-      <div class="card">
+      <div class="card" id="diskChartCard">
         <div class="card-header"><h2>💾 Pic espace disque temporaire — spillover MessagePack (Mo)</h2></div>
         <canvas id="diskChart"></canvas>
       </div>
@@ -675,7 +694,7 @@ const htmlReportTemplate = `<!DOCTYPE html>
     <div class="card">
       <div class="card-header">
         <h2>📋 Détail complet des métriques</h2>
-        <input type="text" id="searchInput" placeholder="Filtrer (ex: 4M, LowRAM, FullRAM)...">
+        <input type="text" id="searchInput" placeholder="Filtrer...">
       </div>
       <div class="table-wrapper">
         <table id="metricsTable"></table>
@@ -700,11 +719,22 @@ const htmlReportTemplate = `<!DOCTYPE html>
       ? 'Évolution multi-versions : ' + versions.join(' → ')
       : 'Analyse de la version : ' + versions[0];
 
-    const hasMassive = payload.metrics.some(m => m.is_massive);
-    const hasFast = payload.metrics.some(m => !m.is_massive);
-    if (!hasMassive || !hasFast) {
+    const hasFast = payload.metrics.some(m => !m.is_massive && !m.is_micro);
+    const hasMassive = payload.metrics.some(m => m.is_massive && !m.is_micro);
+    const hasAllCLI = hasFast || hasMassive;
+    const hasMicro = payload.metrics.some(m => m.is_micro);
+
+    document.querySelector('[data-cat="fast"]').style.display = hasFast ? '' : 'none';
+    document.querySelector('[data-cat="massive"]').style.display = hasMassive ? '' : 'none';
+    document.querySelector('[data-cat="all_cli"]').style.display = (hasFast && hasMassive) ? '' : 'none';
+    document.querySelector('[data-cat="micro"]').style.display = hasMicro ? '' : 'none';
+
+    if (!hasFast) {
+      activeCategory = hasMassive ? 'massive' : 'micro';
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.cat === activeCategory));
+    }
+    if (!hasAllCLI && !hasMicro) {
       document.getElementById('categoryTabs').style.display = 'none';
-      activeCategory = 'all';
     }
 
     const baseSelect = document.getElementById('baseSelect');
@@ -763,6 +793,13 @@ const htmlReportTemplate = `<!DOCTYPE html>
       return Math.round(r) + ' /s';
     }
 
+    function fmtAllocs(a) {
+      if (a == null || a === 0) return '0 allocs';
+      if (a >= 1e6) return (a / 1e6).toFixed(2) + ' M';
+      if (a >= 1e3) return (a / 1e3).toFixed(1) + ' k';
+      return Math.round(a) + ' allocs';
+    }
+
     function fmtDiskMB(mb) {
       if (mb == null || mb <= 0.01) return '0 Mo';
       if (mb >= 1024) return (mb / 1024).toFixed(2) + ' Go';
@@ -792,28 +829,34 @@ const htmlReportTemplate = `<!DOCTYPE html>
 
     function getFilteredMetrics() {
       return payload.metrics.filter(m => {
-        if (activeCategory === 'fast' && m.is_massive) return false;
-        if (activeCategory === 'massive' && !m.is_massive) return false;
-        if (activeTopology !== 'all' && !m.name.includes(activeTopology)) return false;
+        if (activeCategory === 'micro') {
+          if (!m.is_micro) return false;
+        } else {
+          if (m.is_micro) return false;
+          if (activeCategory === 'fast' && m.is_massive) return false;
+          if (activeCategory === 'massive' && !m.is_massive) return false;
+          if (activeTopology !== 'all' && !m.name.includes(activeTopology)) return false;
+        }
         if (searchQuery && !m.name.toLowerCase().includes(searchQuery)) return false;
         return true;
       });
     }
 
-    function renderKPIs(items) {
+    function renderKPIs(items, isMicroTab) {
       const grid = document.getElementById('kpiGrid');
       if (versions.length <= 1 || baseVer === targetVer) {
         grid.innerHTML = '<div class="kpi-card"><div class="kpi-title">Benchmarks analysés</div><div class="kpi-value">' + items.length + '</div><div class="kpi-sub">Version ' + targetVer + '</div></div>';
         return;
       }
 
-      const timeDeltas = [], rateDeltas = [], memDeltas = [];
+      const timeDeltas = [], rateDeltas = [], memDeltas = [], allocDeltas = [];
       let unlockedCount = 0;
       items.forEach(m => {
         const b = m.values[baseVer], t = m.values[targetVer];
         if (b?.status === 'OOM_LIMIT' && t?.ns_op > 0) unlockedCount++;
         if (b && t && b.ns_op > 0 && t.ns_op > 0) timeDeltas.push(((t.ns_op - b.ns_op) / b.ns_op) * 100);
         if (b && t && b.rows_sec > 0 && t.rows_sec > 0) rateDeltas.push(((t.rows_sec - b.rows_sec) / b.rows_sec) * 100);
+        if (b && t && b.allocs > 0 && t.allocs > 0) allocDeltas.push(((t.allocs - b.allocs) / b.allocs) * 100);
         const bRam = getRamBytes(b), tRam = getRamBytes(t);
         if (bRam > 0 && tRam > 0) memDeltas.push(((tRam - bRam) / bRam) * 100);
       });
@@ -837,11 +880,18 @@ const htmlReportTemplate = `<!DOCTYPE html>
         '</div>';
       };
 
-      grid.innerHTML =
-        renderCard('🚀 Évolution Débit', median(rateDeltas), true) +
-        renderCard('⏱️ Évolution Temps', median(timeDeltas), false) +
-        renderCard('🧠 Évolution Mémoire', median(memDeltas), false) +
-        '<div class="kpi-card"><div class="kpi-title">Cas OOM débloqués</div><div class="kpi-value" style="color:var(--accent)">' + unlockedCount + '</div><div class="kpi-sub">Sur ' + items.length + ' scénarios</div></div>';
+      if (isMicroTab) {
+        grid.innerHTML =
+          renderCard('⏱️ Évolution Latence (ns/op)', median(timeDeltas), false) +
+          renderCard('🧠 Évolution Mémoire (B/op)', median(memDeltas), false) +
+          renderCard('♻️ Évolution Allocs GC', median(allocDeltas), false);
+      } else {
+        grid.innerHTML =
+          renderCard('🚀 Évolution Débit', median(rateDeltas), true) +
+          renderCard('⏱️ Évolution Temps', median(timeDeltas), false) +
+          renderCard('🧠 Évolution Mémoire (RSS)', median(memDeltas), false) +
+          '<div class="kpi-card"><div class="kpi-title">Cas OOM débloqués</div><div class="kpi-value" style="color:var(--accent)">' + unlockedCount + '</div><div class="kpi-sub">Sur ' + items.length + ' scénarios</div></div>';
+      }
     }
 
     function renderBarChart(canvasId, items, extractFn, unitFormatter) {
@@ -890,18 +940,24 @@ const htmlReportTemplate = `<!DOCTYPE html>
       });
     }
 
-    function renderTable(items) {
+    function renderTable(items, isMicroTab) {
       const table = document.getElementById('metricsTable');
       const isCompare = versions.length > 1 && baseVer !== targetVer;
 
       let thead = '<thead><tr><th>Benchmark</th>';
       versions.forEach(v => {
-        thead += '<th>Temps (' + v + ')</th><th>Débit (' + v + ')</th><th>RAM (' + v + ')</th>';
+        thead += '<th>Temps (' + v + ')</th>' +
+                 '<th>' + (isMicroTab ? 'Allocs (' + v + ')' : 'Débit (' + v + ')') + '</th>' +
+                 '<th>' + (isMicroTab ? 'Mémoire B/op (' + v + ')' : 'RAM (' + v + ')') + '</th>';
       });
       if (isCompare) {
-        thead += '<th>Δ Débit (' + baseVer + '→' + targetVer + ')</th><th>Δ Temps</th><th>Δ RAM</th>';
+        thead += '<th>' + (isMicroTab ? 'Δ Allocs' : 'Δ Débit') + ' (' + baseVer + '→' + targetVer + ')</th>' +
+                 '<th>Δ Temps</th><th>Δ RAM</th>';
       }
-      thead += '<th>Disque (' + targetVer + ')</th><th>Profil CPU (' + targetVer + ')</th></tr></thead>';
+      if (!isMicroTab) {
+        thead += '<th>Disque (' + targetVer + ')</th><th>Profil CPU (' + targetVer + ')</th>';
+      }
+      thead += '</tr></thead>';
 
       let tbody = '<tbody>';
       items.forEach(m => {
@@ -912,7 +968,7 @@ const htmlReportTemplate = `<!DOCTYPE html>
             tbody += '<td><span class="badge badge-bad">💥 Limite RAM</span></td><td>—</td><td>💥</td>';
           } else {
             tbody += '<td>' + (val ? fmtDuration(val.ns_op) : '—') + '</td>' +
-                     '<td>' + (val ? fmtRate(val.rows_sec) : '—') + '</td>' +
+                     '<td>' + (val ? (isMicroTab ? fmtAllocs(val.allocs) : fmtRate(val.rows_sec)) : '—') + '</td>' +
                      '<td>' + (val ? fmtBytes(getRamBytes(val)) : '—') + '</td>';
           }
         });
@@ -924,13 +980,19 @@ const htmlReportTemplate = `<!DOCTYPE html>
                      '<td><span class="badge badge-good">🚀 Débloqué en v2</span></td>' +
                      '<td><span class="badge badge-good">🚀 Débloqué en v2</span></td>';
           } else {
-            tbody += '<td>' + deltaBadge(b?.rows_sec, t?.rows_sec, true) + '</td>' +
+            const primaryDelta = isMicroTab
+              ? deltaBadge(b?.allocs, t?.allocs, false)
+              : deltaBadge(b?.rows_sec, t?.rows_sec, true);
+            tbody += '<td>' + primaryDelta + '</td>' +
                      '<td>' + deltaBadge(b?.ns_op, t?.ns_op, false) + '</td>' +
                      '<td>' + deltaBadge(getRamBytes(b), getRamBytes(t), false) + '</td>';
           }
         }
-        tbody += '<td>' + (t ? fmtDiskMB(t.disk_mb) : '—') + '</td>' +
-                 '<td>' + fmtCPUProfileBadge(t?.cpu_pct) + '</td></tr>';
+        if (!isMicroTab) {
+          tbody += '<td>' + (t ? fmtDiskMB(t.disk_mb) : '—') + '</td>' +
+                   '<td>' + fmtCPUProfileBadge(t?.cpu_pct) + '</td>';
+        }
+        tbody += '</tr>';
       });
       tbody += '</tbody>';
 
@@ -938,13 +1000,30 @@ const htmlReportTemplate = `<!DOCTYPE html>
     }
 
     function renderAll() {
+      const isMicroTab = activeCategory === 'micro';
+      document.getElementById('topoControlBox').style.display = activeCategory === 'all_cli' ? '' : 'none';
+      document.getElementById('diskChartCard').style.display = isMicroTab ? 'none' : '';
+      document.getElementById('primaryChartTitle').textContent = isMicroTab
+        ? '♻️ Allocations mémoire GC — allocs / op (plus bas = meilleur)'
+        : '🚀 Débit de traitement — lignes / sec (plus haut = meilleur)';
+      document.getElementById('memChartTitle').textContent = isMicroTab
+        ? '🧠 Octets alloués par opération — B / op (plus bas = meilleur)'
+        : '🧠 Pic mémoire RAM OS / Allouée (plus bas = meilleur)';
+
       const items = getFilteredMetrics();
-      renderKPIs(items);
-      renderBarChart('throughputChart', items, v => v.rows_sec || null, fmtRate);
+      renderKPIs(items, isMicroTab);
+
+      if (isMicroTab) {
+        renderBarChart('throughputChart', items, v => v.allocs || 0, fmtAllocs);
+      } else {
+        renderBarChart('throughputChart', items, v => v.rows_sec || null, fmtRate);
+      }
       renderBarChart('timeChart', items, v => v.ns_op || null, fmtDuration);
       renderBarChart('memChart', items, v => getRamBytes(v) || null, fmtBytes);
-      renderBarChart('diskChart', items, v => v.disk_mb || 0, fmtDiskMB);
-      renderTable(items);
+      if (!isMicroTab) {
+        renderBarChart('diskChart', items, v => v.disk_mb || 0, fmtDiskMB);
+      }
+      renderTable(items, isMicroTab);
     }
 
     renderAll();

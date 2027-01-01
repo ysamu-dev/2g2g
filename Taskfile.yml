@@ -7,6 +7,8 @@ vars:
   DIST_DIR: dist
   LINT_DIR: lint
   MODULE_PATH: github.com/ysamu-dev/2g2g/v2
+  CURR_RELEASE: '{{.CURR_RELEASE | default "v2.0.0-dev"}}'
+  RELEASES: v1.0.0 v1.1.0 v1.2.0 v1.3.0 v1.4.0 {{.CURR_RELEASE}}
   VERSION:
     sh: git describe --tags --always --dirty 2>/dev/null || echo "v1.0.0"
   #    sh: git describe --tags 2>/dev/null || echo "v1.0.0"
@@ -84,11 +86,20 @@ tasks:
       - go tool cover -func="{{.COVERAGE_DIR}}/coverage.out"
       - go tool cover -html="{{.COVERAGE_DIR}}/coverage.out" -o "{{.COVERAGE_DIR}}/coverage.html"
 
+  # usage: task bench:micro:release
+  # usage: task bench:micro:release CURR_RELEASE=v2.0.0-dev VERBOSE=true
+  bench:micro:release:
+    desc: "Exécute les micro-benchmarks internes (engine et store)"
+    vars:
+      V_FLAG: '{{if eq .VERBOSE "true"}}-v{{end}}'
+    cmds:
+      - go test -count=1 {{.V_FLAG}} -run=^$ -bench=. -benchmem ./internal/... > {{.BENCH_DIR}}/results/micro-{{.CURR_RELEASE}}.txt
+
   # usage: task bench:release VERBOSE=true
   # usage: task bench:release RELEASE=v1.0.0 VERBOSE=true
   # usage: task bench:release RELEASE=v2.0.0-dev BUILD=true
   bench:release:
-    desc: "Teste un tag"
+    desc: "Exécute les benchmarks sur une release"
     vars:
       GOOS: '{{.GOOS | default OS}}'
       EXT: '{{if eq .GOOS "windows"}}.exe{{end}}'
@@ -108,7 +119,6 @@ tasks:
         BIN_PATH="{{.ROOT_DIR}}/{{.BENCH_DIR}}/releases/2g2g-{{.GOOS}}-amd64-{{.RELEASE}}{{.EXT}}" \
         go test -count=1 {{.V_FLAG}} -run=^$ -bench=BenchmarkRelease_Matrix -benchtime=2x -timeout=20m ./{{.BENCH_DIR}} > "$RESULT_FILE"
 
-
   # usage: task bench:releases CURR_RELEASE=v2.0.0-dev
   # usage: task bench:releases CURR_RELEASE=v2.0.0-dev SKIP_BUILD=true
   bench:releases:
@@ -116,8 +126,6 @@ tasks:
     vars:
       GOOS: '{{.GOOS | default OS}}'
       EXT: '{{if eq .GOOS "windows"}}.exe{{end}}'
-      CURR_RELEASE: '{{.CURR_RELEASE | default .VERSION}}'
-      RELEASES: v1.0.0 v1.1.0 v1.2.0 v1.3.0 v1.4.0 {{.CURR_RELEASE}}
       V_FLAG: '{{if eq .VERBOSE "true"}}-v{{end}}'
       SKIP_BUILD: '{{.SKIP_BUILD | default "false"}}'
     cmds:
@@ -142,6 +150,21 @@ tasks:
             BIN_PATH="{{.ROOT_DIR}}/{{.BENCH_DIR}}/releases/2g2g-{{.GOOS}}-amd64-{{.ITEM}}{{.EXT}}" \
             go test -count=1 {{.V_FLAG}} -run=^$ -bench=BenchmarkRelease_Matrix -benchtime=2x -timeout=20m ./{{.BENCH_DIR}} > "$RESULT_FILE"
           fi
+
+  bench:merge:
+    desc: "Ajoute micro-{{.CURR_RELEASE}}.txt à la fin de {{.CURR_RELEASE}}.txt et le supprime"
+    cmds:
+      - |
+        SRC="{{.BENCH_DIR}}/results/micro-{{.CURR_RELEASE}}.txt"
+        DEST="{{.BENCH_DIR}}/results/{{.CURR_RELEASE}}.txt"
+        if [ -f "$SRC" ] && [ -f "$DEST" ]; then
+          echo "" >> "$DEST"
+          cat "$SRC" >> "$DEST"
+          rm -f "$SRC"
+          echo "Fusionné et supprimé : $SRC -> $DEST"
+        else
+          echo "Skip {{.CURR_RELEASE}} : fichier source ou destination manquant."
+        fi
 
   bench:report:
     desc: "Génère le rapport des benchmarks"

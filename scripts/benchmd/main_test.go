@@ -115,20 +115,21 @@ func TestRunModes(t *testing.T) {
 	v1 := writeTempBench(t, dir, "v1.0.0.txt", `
 goos: linux
 pkg: github.com
-BenchmarkEngine_Fast-8      1000   1000.0 ns/op   120.5 MB/s   500000 rows/s   42.0 rss-MB   0.0 disk-MB   95.0 cpu-pct   512 B/op   4 allocs/op
-BenchmarkEngine_Fast-8      1000   1200.0 ns/op   110.5 MB/s   450000 rows/s   44.0 rss-MB   0.0 disk-MB  105.0 cpu-pct   512 B/op   4 allocs/op
-BENCH_STATUS	BenchmarkEngine_Massive-8	OOM_LIMIT
+BenchmarkRelease_Matrix/FewLargeFiles/1k/1_MergeOnly-8      1000   1000.0 ns/op   120.5 MB/s   500000 rows/s   42.0 rss-MB   0.0 disk-MB   95.0 cpu-pct   512 B/op   4 allocs/op
+BenchmarkRelease_Matrix/FewLargeFiles/1k/1_MergeOnly-8      1000   1200.0 ns/op   110.5 MB/s   450000 rows/s   44.0 rss-MB   0.0 disk-MB  105.0 cpu-pct   512 B/op   4 allocs/op
+BENCH_STATUS	BenchmarkRelease_Matrix/FewLargeFiles/4M/2_Sort-8	OOM_LIMIT
 `)
 
 	v2 := writeTempBench(t, dir, "v1.5.0.txt", `
-BenchmarkEngine_Fast-8      2000    550.0 ns/op   240.0 MB/s   950000 rows/s   28.0 rss-MB   0.0 disk-MB  110.0 cpu-pct   256 B/op   2 allocs/op
-BENCH_STATUS	BenchmarkEngine_Massive-8	OOM_LIMIT
-BenchmarkEngine_New-8       5000    200.0 ns/op   500.0 MB/s  2000000 rows/s   14.0 rss-MB   0.0 disk-MB   98.0 cpu-pct    64 B/op    1 allocs/op
+BenchmarkRelease_Matrix/FewLargeFiles/1k/1_MergeOnly-8      2000    550.0 ns/op   240.0 MB/s   950000 rows/s   28.0 rss-MB   0.0 disk-MB  110.0 cpu-pct   256 B/op   2 allocs/op
+BENCH_STATUS	BenchmarkRelease_Matrix/FewLargeFiles/4M/2_Sort-8	OOM_LIMIT
+BenchmarkRelease_Matrix/FewLargeFiles/10k/3_Stream-8        5000    200.0 ns/op   500.0 MB/s  2000000 rows/s   14.0 rss-MB   0.0 disk-MB   98.0 cpu-pct    64 B/op    1 allocs/op
 `)
 
 	v3 := writeTempBench(t, dir, "v2.0.0.txt", `
-BenchmarkEngine_Fast-8      5000    220.0 ns/op   480.0 MB/s  1800000 rows/s   15.0 rss-MB   0.0 disk-MB  102.0 cpu-pct   128 B/op   1 allocs/op
-BenchmarkEngine_Massive-8      1    500000000 ns/op   220.0 MB/s   650000 rows/s   62.5 rss-MB  410.0 disk-MB   58.0 cpu-pct   2097152 B/op    10 allocs/op
+BenchmarkRelease_Matrix/FewLargeFiles/1k/1_MergeOnly-8      5000    220.0 ns/op   480.0 MB/s  1800000 rows/s   15.0 rss-MB   0.0 disk-MB  102.0 cpu-pct   128 B/op   1 allocs/op
+BenchmarkRelease_Matrix/FewLargeFiles/4M/2_Sort-8              1    500000000 ns/op   220.0 MB/s   650000 rows/s   62.5 rss-MB  410.0 disk-MB   58.0 cpu-pct   2097152 B/op    10 allocs/op
+BenchmarkEngine_Fast-8                                      5000    120.0 ns/op   128 B/op   1 allocs/op
 `)
 
 	t.Run("SingleVersion", func(t *testing.T) {
@@ -177,8 +178,9 @@ BenchmarkEngine_Massive-8      1    500000000 ns/op   220.0 MB/s   650000 rows/s
 		if err != nil {
 			t.Fatalf("HTML report not created: %v", err)
 		}
-		if !strings.Contains(string(htmlBytes), `id="diskChart"`) {
-			t.Errorf("HTML report missing diskChart")
+		htmlStr := string(htmlBytes)
+		if !strings.Contains(htmlStr, `data-cat="all_cli"`) || !strings.Contains(htmlStr, `data-cat="micro"`) || !strings.Contains(htmlStr, `id="topoSelect"`) {
+			t.Errorf("HTML report missing expected tabs or topology selector")
 		}
 	})
 
