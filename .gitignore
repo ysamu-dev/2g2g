@@ -11,7 +11,7 @@
 /bin/
 /dist/
 
-# Fichiers de test, de couverture et de vérification
+# Fichiers de test, de couverture, de vérification et de benchmarks
 *.test
 *.out
 coverage.txt
@@ -19,6 +19,9 @@ coverage.txt
 /examples/*/output/
 /examples/plugins/*.wasm
 /lint/
+/benchmarks/releases/*.*
+/benchmarks/stress_test/
+/scripts/gen_stress/
 
 # Variables d'environnement et secrets
 .env

@@ -79,3 +79,13 @@ func TestCheckFileMemoryThreshold(t *testing.T) {
 		t.Errorf("expected unlimited budget (0) not to fail: %v", err)
 	}
 }
+
+func TestCurrentHeapObjectsBytes_Fallback(t *testing.T) {
+	orig := heapObjectsMetric
+	heapObjectsMetric = "/invalid/unknown/metric:bytes"
+	defer func() { heapObjectsMetric = orig }()
+
+	if got := currentHeapObjectsBytes(); got != 0 {
+		t.Errorf("expected 0 when metric is invalid, got %d", got)
+	}
+}

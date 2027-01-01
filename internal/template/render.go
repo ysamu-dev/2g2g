@@ -9,7 +9,7 @@ import (
 	"strings"
 	"text/template"
 
-	"github.com/ysamu-dev/2g2g/internal/store"
+	"github.com/ysamu-dev/2g2g/v2/internal/store"
 
 	"github.com/Masterminds/sprig/v3"
 )

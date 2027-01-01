@@ -4,17 +4,17 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/ysamu-dev/2g2g/internal/store"
+	"github.com/ysamu-dev/2g2g/v2/internal/store"
 
 	"github.com/expr-lang/expr"
 )
 
 func init() {
-	Register("filter", filterItems)
+	RegisterRow("filter", compileFilter)
 }
 
-// filterItems filtre la collection en ne conservant que les éléments dont la condition s'évalue à true.
-func filterItems(_ context.Context, items []store.Item, params map[string]any) ([]store.Item, error) {
+// compileFilter compile la condition booléenne expr une seule fois et retourne une RowFunc streaming.
+func compileFilter(params map[string]any) (RowFunc, error) {
 	condition, _ := params["condition"].(string)
 	if condition == "" {
 		return nil, fmt.Errorf("the 'condition' parameter is required for filter")
@@ -25,17 +25,17 @@ func filterItems(_ context.Context, items []store.Item, params map[string]any) (
 		return nil, fmt.Errorf("invalid filter condition %q: %w", condition, err)
 	}
 
-	filtered := make([]store.Item, 0, len(items))
-	for i, item := range items {
+	index := 0
+	return func(_ context.Context, item store.Item) ([]store.Item, error) {
 		out, err := expr.Run(program, map[string]any(item))
 		if err != nil {
-			return nil, fmt.Errorf("filter evaluation error at item %d: %w", i, err)
+			return nil, fmt.Errorf("filter evaluation error at item %d: %w", index, err)
 		}
+		index++
 
 		if out.(bool) {
-			filtered = append(filtered, item)
+			return []store.Item{item}, nil
 		}
-	}
-
-	return filtered, nil
+		return nil, nil
+	}, nil
 }

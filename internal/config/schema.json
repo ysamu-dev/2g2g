@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/ysamu-dev/2g2g",
-  "title": "Configuration 2g2g",
+  "$id": "https://github.com/ysamu-dev/2g2g/v2",
+  "title": "Configuration 2g2g v2",
   "description": "Schéma de validation déclaratif pour un flux de travail ETL 2g2g (Go2Get + Get2Go).",
   "type": "object",
   "required": ["from", "to"],

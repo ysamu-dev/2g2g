@@ -2,10 +2,13 @@ version: '3'
 
 vars:
   BINARY_NAME: 2g2g
+  BENCH_DIR: benchmarks
+  COVERAGE_DIR: coverage
   DIST_DIR: dist
-  # (à passer en .../2g2g/v2 lors de la v2.0.0)
-  MODULE_PATH: github.com/ysamu-dev/2g2g
-  # Récupère le dernier tag Git ou utilise 1.0.0 par défaut
+  LINT_DIR: lint
+  MODULE_PATH: github.com/ysamu-dev/2g2g/v2
+  CURR_RELEASE: '{{.CURR_RELEASE | default "v2.0.0-dev"}}'
+  RELEASES: v1.0.0 v1.1.0 v1.2.0 v1.3.0 v1.4.0 {{.CURR_RELEASE}}
   VERSION:
     sh: git describe --tags --always --dirty 2>/dev/null || echo "v1.0.0"
   #    sh: git describe --tags 2>/dev/null || echo "v1.0.0"
@@ -23,9 +26,9 @@ tasks:
   verify:lint:
     desc: "Analyse statique du code (meta linter)"
     cmds:
-      - '[ -d lint ] && rm -rf lint || true'
-      - mkdir lint
-      - golangci-lint run -c .github/.golangci.yml --output.text.path=stdout --output.html.path="../lint/report.html"
+      - '[ -d {{.LINT_DIR}} ] && rm -rf {{.LINT_DIR}} || true'
+      - mkdir {{.LINT_DIR}}
+      - golangci-lint run -c .github/.golangci.yml --output.text.path=stdout --output.html.path="../{{.LINT_DIR}}/report.html"
 
   verify:module:
     desc: "Vérifie que le module et le binaire sont installables via go install en local"
@@ -58,8 +61,8 @@ tasks:
   verify:all:
     desc:
     cmds:
-      - task verify:vulnerability
-      - task verify:lint
+      - task: verify:vulnerability
+      - task: verify:lint
       - |
         {{if eq .CLI_ARGS "remote"}}
           echo "Lancement des vérifications DISTANTES..."
@@ -77,11 +80,96 @@ tasks:
   coverage:
     desc: "Calcule le code coverage et affiche le détail par fonction"
     cmds:
-      - '[ -d coverage ] && rm -rf coverage || true'
-      - mkdir coverage
-      - go test -count=1 -v -covermode=atomic -coverprofile="coverage/coverage.out" ./...
-      - go tool cover -func="coverage/coverage.out"
-      - go tool cover -html="coverage/coverage.out" -o "coverage/coverage.html"
+      - '[ -d {{.COVERAGE_DIR}} ] && rm -rf {{.COVERAGE_DIR}} || true'
+      - mkdir {{.COVERAGE_DIR}}
+      - go test -count=1 -v -covermode=atomic -coverprofile="{{.COVERAGE_DIR}}/coverage.out" ./...
+      - go tool cover -func="{{.COVERAGE_DIR}}/coverage.out"
+      - go tool cover -html="{{.COVERAGE_DIR}}/coverage.out" -o "{{.COVERAGE_DIR}}/coverage.html"
+
+  # usage: task bench:micro:release
+  # usage: task bench:micro:release CURR_RELEASE=v2.0.0-dev VERBOSE=true
+  bench:micro:release:
+    desc: "Exécute les micro-benchmarks internes (engine et store)"
+    vars:
+      V_FLAG: '{{if eq .VERBOSE "true"}}-v{{end}}'
+    cmds:
+      - go test -count=1 {{.V_FLAG}} -run=^$ -bench=. -benchmem ./internal/... > {{.BENCH_DIR}}/results/micro-{{.CURR_RELEASE}}.txt
+
+  # usage: task bench:release VERBOSE=true
+  # usage: task bench:release RELEASE=v1.0.0 VERBOSE=true
+  # usage: task bench:release RELEASE=v2.0.0-dev BUILD=true
+  bench:release:
+    desc: "Exécute les benchmarks sur une release"
+    vars:
+      GOOS: '{{.GOOS | default OS}}'
+      EXT: '{{if eq .GOOS "windows"}}.exe{{end}}'
+      RELEASE: '{{.RELEASE | default "v1.4.0"}}'
+      BUILD: '{{.BUILD | default "false"}}'
+      V_FLAG: '{{if eq .VERBOSE "true"}}-v{{end}}'
+      V_FILE: '{{if eq .VERBOSE "true"}}_verbose{{end}}'
+    cmds:
+      - |
+        set -e
+        if [ "{{.BUILD}}" = "true" ]; then
+          rm -f {{.BENCH_DIR}}/releases/2g2g-{{.GOOS}}-amd64-{{.RELEASE}}{{.EXT}}
+          go build -trimpath -ldflags "{{.LDFLAGS}}" -o ./{{.BENCH_DIR}}/releases/2g2g-{{.GOOS}}-amd64-{{.RELEASE}}{{.EXT}} .
+        fi
+        RESULT_FILE="{{.BENCH_DIR}}/results/{{.RELEASE}}{{.V_FILE}}.txt"
+        rm -f "$RESULT_FILE"
+        BIN_PATH="{{.ROOT_DIR}}/{{.BENCH_DIR}}/releases/2g2g-{{.GOOS}}-amd64-{{.RELEASE}}{{.EXT}}" \
+        go test -count=1 {{.V_FLAG}} -run=^$ -bench=BenchmarkRelease_Matrix -benchtime=2x -timeout=20m ./{{.BENCH_DIR}} > "$RESULT_FILE"
+
+  # usage: task bench:releases CURR_RELEASE=v2.0.0-dev
+  # usage: task bench:releases CURR_RELEASE=v2.0.0-dev SKIP_BUILD=true
+  bench:releases:
+    desc: "Compare les performances de v1.0.0 jusqu'à la version courante"
+    vars:
+      GOOS: '{{.GOOS | default OS}}'
+      EXT: '{{if eq .GOOS "windows"}}.exe{{end}}'
+      V_FLAG: '{{if eq .VERBOSE "true"}}-v{{end}}'
+      SKIP_BUILD: '{{.SKIP_BUILD | default "false"}}'
+    cmds:
+      # 1. Si SKIP_BUILD != true : compile la version courante ET supprime son ancien résultat
+      - |
+        if [ "{{.SKIP_BUILD}}" != "true" ]; then
+          echo "Compilation de {{.CURR_RELEASE}}..."
+          go build -trimpath -ldflags "{{.LDFLAGS}}" -o ./{{.BENCH_DIR}}/releases/2g2g-{{.GOOS}}-amd64-{{.CURR_RELEASE}}{{.EXT}} .
+          echo "Suppression des résultats de la version courante..."
+          rm -f "{{.BENCH_DIR}}/results/{{.CURR_RELEASE}}.txt"
+        else
+          echo "Build ignoré (SKIP_BUILD=true)."
+        fi
+      # 2. Lance la matrice de benchmarks en ignorant les résultats déjà présents
+      - for:
+          var: RELEASES
+        cmd: |
+          RESULT_FILE="{{.BENCH_DIR}}/results/{{.ITEM}}.txt"
+          if [ -f "$RESULT_FILE" ]; then
+            echo "Ignore {{.ITEM}} : $RESULT_FILE existe déjà."
+          else
+            BIN_PATH="{{.ROOT_DIR}}/{{.BENCH_DIR}}/releases/2g2g-{{.GOOS}}-amd64-{{.ITEM}}{{.EXT}}" \
+            go test -count=1 {{.V_FLAG}} -run=^$ -bench=BenchmarkRelease_Matrix -benchtime=2x -timeout=20m ./{{.BENCH_DIR}} > "$RESULT_FILE"
+          fi
+
+  bench:merge:
+    desc: "Ajoute micro-{{.CURR_RELEASE}}.txt à la fin de {{.CURR_RELEASE}}.txt et le supprime"
+    cmds:
+      - |
+        SRC="{{.BENCH_DIR}}/results/micro-{{.CURR_RELEASE}}.txt"
+        DEST="{{.BENCH_DIR}}/results/{{.CURR_RELEASE}}.txt"
+        if [ -f "$SRC" ] && [ -f "$DEST" ]; then
+          echo "" >> "$DEST"
+          cat "$SRC" >> "$DEST"
+          rm -f "$SRC"
+          echo "Fusionné et supprimé : $SRC -> $DEST"
+        else
+          echo "Skip {{.CURR_RELEASE}} : fichier source ou destination manquant."
+        fi
+
+  bench:report:
+    desc: "Génère le rapport des benchmarks"
+    cmds:
+      - go run ./scripts/benchmd -html {{.BENCH_DIR}}/reports/report.html {{.BENCH_DIR}}/results/*.txt > {{.BENCH_DIR}}/reports/BENCHMARKS.md
 
   build:
     desc: "Compile le binaire {{.BINARY_NAME}} pour votre OS et CPU actuels"
@@ -119,6 +207,8 @@ tasks:
       - echo "📦 {{.DIST_DIR}}/{{.BINARY_NAME}}-{{.GOOS}}-{{.GOARCH}}{{.EXT}}"
 
   clean:
-    desc: "Supprime le dossier de build {{.DIST_DIR}}"
+    desc: "Supprime les dossiers de couverture de code {{.COVERAGE_DIR}}, de build {{.DIST_DIR}} et de vérification du code {{.LINT_DIR}}"
     cmds:
+      - rm -rf {{.COVERAGE_DIR}}
       - rm -rf {{.DIST_DIR}}
+      - rm -rf {{.LINT_DIR}}

@@ -2,12 +2,13 @@ package format
 
 import (
 	"fmt"
+	"io"
 	"path/filepath"
 	"sort"
 	"strings"
 	"unicode/utf8"
 
-	"github.com/ysamu-dev/2g2g/internal/store"
+	"github.com/ysamu-dev/2g2g/v2/internal/store"
 )
 
 // Codec représente un format capable de lire et d'écrire des items pivot.
@@ -20,6 +21,16 @@ type Codec interface {
 type DelimitedCodec interface {
 	ParseWithComma(raw []byte, comma rune) ([]store.Item, error)
 	SerializeWithComma(items []store.Item, comma rune) ([]byte, error)
+}
+
+// StreamParser permet de décoder un flux item par item sans charger tout le fichier en mémoire.
+type StreamParser interface {
+	ParseStream(r io.Reader, emit func(store.Item) error) error
+}
+
+// StreamSerializer permet d'écrire un flux d'items directement dans un io.Writer.
+type StreamSerializer interface {
+	SerializeStream(w io.Writer, each func(func(store.Item) error) error) error
 }
 
 var registry = make(map[string]Codec)
@@ -45,6 +56,58 @@ func SupportedExtensions() []string {
 	}
 	sort.Strings(exts)
 	return exts
+}
+
+// CanParseStream indique si l'extension (sans délimiteur custom) supporte le décodage en streaming.
+func CanParseStream(ext string, delimiter string) bool {
+	if delimiter != "" {
+		return false
+	}
+	codec, ok := registry[strings.ToLower(ext)]
+	if !ok {
+		return false
+	}
+	_, ok = codec.(StreamParser)
+	return ok
+}
+
+// ParseStream décode un flux item par item via l'interface StreamParser du codec.
+func ParseStream(ext string, r io.Reader, emit func(store.Item) error) error {
+	codec, ok := registry[strings.ToLower(ext)]
+	if !ok {
+		return fmt.Errorf("unsupported input format: %s", ext)
+	}
+	sp, ok := codec.(StreamParser)
+	if !ok {
+		return fmt.Errorf("streaming parse not supported for format: %s", ext)
+	}
+	return sp.ParseStream(r, emit)
+}
+
+// CanSerializeStream indique si l'extension (sans délimiteur custom) supporte l'écriture en streaming.
+func CanSerializeStream(ext string, delimiter string) bool {
+	if delimiter != "" {
+		return false
+	}
+	codec, ok := registry[strings.ToLower(ext)]
+	if !ok {
+		return false
+	}
+	_, ok = codec.(StreamSerializer)
+	return ok
+}
+
+// SerializeStream écrit un flux d'items directement dans w via l'interface StreamSerializer du codec.
+func SerializeStream(ext string, w io.Writer, each func(func(store.Item) error) error) error {
+	codec, ok := registry[strings.ToLower(ext)]
+	if !ok {
+		return fmt.Errorf("unsupported output format: %s", ext)
+	}
+	ss, ok := codec.(StreamSerializer)
+	if !ok {
+		return fmt.Errorf("streaming serialize not supported for format: %s", ext)
+	}
+	return ss.SerializeStream(w, each)
 }
 
 // Parse décode les octets bruts selon l'extension fournie.

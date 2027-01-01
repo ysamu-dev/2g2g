@@ -4,15 +4,15 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/ysamu-dev/2g2g/internal/store"
+	"github.com/ysamu-dev/2g2g/v2/internal/store"
 )
 
 func init() {
-	Register("omit", omitItems)
+	RegisterRow("omit", compileOmit)
 }
 
-// omitItems supprime la liste des champs spécifiés ('fields') de chaque élément.
-func omitItems(_ context.Context, items []store.Item, params map[string]any) ([]store.Item, error) {
+// compileOmit prépare l'ensemble des clés à exclure et retourne une RowFunc streaming O(1).
+func compileOmit(params map[string]any) (RowFunc, error) {
 	fields, err := extractStringSlice(params, "fields")
 	if err != nil {
 		return nil, fmt.Errorf("omit action error: %w", err)
@@ -23,16 +23,13 @@ func omitItems(_ context.Context, items []store.Item, params map[string]any) ([]
 		toRemove[f] = struct{}{}
 	}
 
-	out := make([]store.Item, len(items))
-	for i, item := range items {
+	return func(_ context.Context, item store.Item) ([]store.Item, error) {
 		cleaned := make(store.Item, len(item))
 		for k, v := range item {
 			if _, skip := toRemove[k]; !skip {
 				cleaned[k] = v
 			}
 		}
-		out[i] = cleaned
-	}
-
-	return out, nil
+		return []store.Item{cleaned}, nil
+	}, nil
 }

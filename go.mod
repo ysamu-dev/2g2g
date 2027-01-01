@@ -1,4 +1,4 @@
-module github.com/ysamu-dev/2g2g
+module github.com/ysamu-dev/2g2g/v2
 
 go 1.27.5
 
@@ -7,6 +7,7 @@ require (
 	github.com/bmatcuk/doublestar/v4 v4.10.7
 	github.com/expr-lang/expr v1.18.2
 	github.com/extism/go-sdk v1.7.1
+	github.com/goccy/go-json v0.12.0
 	github.com/pelletier/go-toml/v2 v2.4.3
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	github.com/spf13/cobra v1.10.2

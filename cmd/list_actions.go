@@ -7,7 +7,7 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"github.com/ysamu-dev/2g2g/internal/engine/action"
+	"github.com/ysamu-dev/2g2g/v2/internal/engine/action"
 )
 
 type actionParamDoc struct {
