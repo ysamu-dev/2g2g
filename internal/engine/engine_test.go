@@ -780,3 +780,38 @@ func TestEngine_ConfigAndStoreFailures(t *testing.T) {
 		}
 	})
 }
+
+func TestRun_CustomFormatsRegistration(t *testing.T) {
+	tmpDir := t.TempDir()
+
+	srcFile := filepath.Join(tmpDir, "data.parquet")
+	if err := os.WriteFile(srcFile, []byte("dummy"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	fakeWasm := filepath.Join(tmpDir, "parquet.wasm")
+	if err := os.WriteFile(fakeWasm, []byte("not-a-valid-wasm"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := &config.Config{
+		Formats: []map[string]string{
+			{".parquet": fakeWasm},
+		},
+		From: config.FromConfig{Files: []string{srcFile}},
+		To: config.ToConfig{
+			File: filepath.Join(tmpDir, "out.json"),
+		},
+	}
+
+	// Verbose: true active le fmt.Fprintf ; le faux .wasm déclenche ensuite le defer format.Unregister
+	err := Run(cfg, Options{Verbose: true})
+	if err == nil {
+		t.Fatal("expected error with invalid wasm binary, got nil")
+	}
+
+	// Vérifie que le defer format.Unregister a bien nettoyé le registre global
+	if format.IsSupported(".parquet") {
+		t.Fatal("expected .parquet to be unregistered after Run")
+	}
+}

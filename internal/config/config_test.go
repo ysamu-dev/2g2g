@@ -371,3 +371,59 @@ func TestInternalSchemaAndUnmarshalErrors(t *testing.T) {
 		}
 	})
 }
+
+func TestLoad_FormatsValidAndMissing(t *testing.T) {
+	tmpDir := t.TempDir()
+
+	// Fichier source fictif pour passer la validation de `from`
+	srcFile := filepath.Join(tmpDir, "input.parquet")
+	if err := os.WriteFile(srcFile, []byte("dummy"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Cas passant : le plugin .wasm existe
+	wasmFile := filepath.Join(tmpDir, "parquet.wasm")
+	if err := os.WriteFile(wasmFile, []byte("wasm-bytes"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	validCfgPath := filepath.Join(tmpDir, "valid.yaml")
+	validYAML := fmt.Sprintf(`
+formats:
+  - .parquet: %q
+from:
+  - %q
+to:
+  file: "out.json"
+`, wasmFile, srcFile)
+	if err := os.WriteFile(validCfgPath, []byte(validYAML), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg, err := Load(validCfgPath)
+	if err != nil {
+		t.Fatalf("expected valid config, got error: %v", err)
+	}
+	if len(cfg.Formats) != 1 || cfg.Formats[0][".parquet"] != wasmFile {
+		t.Fatalf("unexpected formats parsed: %+v", cfg.Formats)
+	}
+
+	// 2. Cas d'erreur : le plugin .wasm est introuvable (couvre le `return fmt.Errorf(...)`)
+	missingWasm := filepath.Join(tmpDir, "missing.wasm")
+	invalidCfgPath := filepath.Join(tmpDir, "invalid.yaml")
+	invalidYAML := fmt.Sprintf(`
+formats:
+  - .parquet: %q
+from:
+  - %q
+to:
+  file: "out.json"
+`, missingWasm, srcFile)
+	if err := os.WriteFile(invalidCfgPath, []byte(invalidYAML), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := Load(invalidCfgPath); err == nil {
+		t.Fatal("expected error when format wasm plugin does not exist, got nil")
+	}
+}

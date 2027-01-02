@@ -138,6 +138,20 @@ func Run(cfg *config.Config, opts Options) error {
 
 	ctx := context.Background()
 
+	var customExts []string
+	for _, entry := range cfg.Formats {
+		for ext, wasmPath := range entry {
+			if opts.Verbose {
+				fmt.Fprintf(os.Stderr, "[Format] Registering %s -> %s\n", ext, wasmPath)
+			}
+			format.Register(format.NewWasmCodec(wasmPath), ext)
+			customExts = append(customExts, ext)
+		}
+	}
+	if len(customExts) > 0 {
+		defer format.Unregister(customExts...)
+	}
+
 	files, err := resolveFiles(cfg.From.Files)
 	if err != nil {
 		return err

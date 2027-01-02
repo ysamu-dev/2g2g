@@ -68,3 +68,18 @@ func TestRegistryCoreAndStreamingHelpers(t *testing.T) {
 		t.Fatalf("SerializeWithDelimiter CSV failed: out=%q err=%v", string(csvOut), err)
 	}
 }
+
+func TestUnregister(t *testing.T) {
+	dummy := NewWasmCodec("dummy.wasm")
+	Register(dummy, ".custom")
+
+	if !IsSupported(".custom") {
+		t.Fatal("expected .custom to be registered")
+	}
+
+	Unregister(".CUSTOM")
+
+	if IsSupported(".custom") {
+		t.Fatal("expected .custom to be unregistered")
+	}
+}
