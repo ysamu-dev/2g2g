@@ -154,3 +154,10 @@ func SerializeWithDelimiter(ext string, items []store.Item, delimiter string) ([
 func Ext(path string) string {
 	return filepath.Ext(path)
 }
+
+// Unregister supprime les extensions associées du registre (utile pour nettoyer les codecs dynamiques).
+func Unregister(extensions ...string) {
+	for _, ext := range extensions {
+		delete(registry, strings.ToLower(ext))
+	}
+}

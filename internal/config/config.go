@@ -24,10 +24,11 @@ var (
 )
 
 type Config struct {
-	OnError        string     `yaml:"on_error"`         // "strict" (défaut) ou "tolerant"
-	DeadLetterFile string     `yaml:"dead_letter_file"` // Optionnel (mode tolerant)
-	From           FromConfig `yaml:"from"`
-	To             ToConfig   `yaml:"to"`
+	OnError        string              `yaml:"on_error"`         // "strict" (défaut) ou "tolerant"
+	DeadLetterFile string              `yaml:"dead_letter_file"` // Optionnel (mode tolerant)
+	Formats        []map[string]string `yaml:"formats"`          // Optionnel : ex. [{".parquet": "./plugins/parquet.wasm"}]
+	From           FromConfig          `yaml:"from"`
+	To             ToConfig            `yaml:"to"`
 }
 
 // FromConfig supporte une liste directe de fichiers/globs ou un objet { files, delimiter }.
@@ -126,6 +127,14 @@ func ValidateSchema(rawYAML []byte) error {
 
 // validateSemantics vérifie que les fichiers externes référencés (sources, plugins .wasm, template fichier) existent bien.
 func validateSemantics(cfg *Config) error {
+	for _, entry := range cfg.Formats {
+		for ext, wasmPath := range entry {
+			if _, err := os.Stat(wasmPath); err != nil {
+				return fmt.Errorf("format plugin not found for %s (%s): %w", ext, wasmPath, err)
+			}
+		}
+	}
+
 	for _, pattern := range cfg.From.Files {
 		matches, err := doublestar.FilepathGlob(pattern)
 		if err != nil {

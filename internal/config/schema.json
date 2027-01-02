@@ -18,6 +18,23 @@
       "minLength": 1,
       "description": "Chemin du fichier .jsonl enregistrant les éléments rejetés en mode tolerant."
     },
+    "formats": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "minProperties": 1,
+        "maxProperties": 1,
+        "additionalProperties": false,
+        "patternProperties": {
+          "^\\.[a-zA-Z0-9]+$": {
+            "type": "string",
+            "pattern": "\\.wasm$"
+          }
+        }
+      },
+      "description": "Liste optionnelle d'extensions de fichiers personnalisées associées à un plugin WebAssembly (.wasm)."
+    },
     "from": {
       "oneOf": [
         {
